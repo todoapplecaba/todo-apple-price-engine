@@ -74,13 +74,15 @@ y ninguno da más barato. Los 29 que dan más caro son productos que algún otro
 Antes de aprobar no se puede descargar. Si se vuelve a procesar el día, hay que aprobar de nuevo. Las
 listas pegadas quedan guardadas tal cual en `datos/entradas/`.
 
-Para probarla en una Mac:
+### En la Mac de Juan (cómo se usa hoy)
 
-```bash
-pip3 install -r requirements.txt
-USUARIOS="juan:CLAVE;fiamma:CLAVE" python3 -m web.app
-# abrir http://127.0.0.1:8000
-```
+Se abre con doble clic en **Abrir listas.command**. La primera vez:
+- prepara todo,
+- pide las contraseñas de juan y fiamma,
+- abre la página en el navegador.
+
+Las listas, el historial y las contraseñas quedan en `Documentos/Todo Apple Listas`, fuera del código.
+La página solo se puede abrir desde esa Mac. Para cerrarla, se cierra la ventana de Terminal.
 
 En un servidor se usa el `Dockerfile`, que incluye Chromium para el PDF. Para Render están `render.yaml`
 y un disco en `/var/data`, donde quedan el historial y las listas. Las claves van en las variables
