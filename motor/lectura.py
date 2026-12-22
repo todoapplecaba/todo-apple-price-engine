@@ -431,7 +431,8 @@ def _formato_belgrano(texto: str) -> str | None:
             elif reloj:
                 desc = " ".join(x for x in (seccion, talla, antes) if x)
             elif re.match(r"^\d+\s?[GT]", antes):
-                desc = f"{seccion} {re.sub(r'^(\d+)\s?G\b', r'\1GB', antes)}"
+                capacidad = re.sub(r"^(\d+)\s?G\b", r"\1GB", antes)
+                desc = f"{seccion} {capacidad}"
             elif seccion.upper() == "SAMSUNG" and "SAMSUNG" not in antes.upper():
                 desc = f"SAMSUNG {antes}"  # "S25 ULTRA 12 + 256GB" bajo "LISTADO SAMSUNG"
             else:
