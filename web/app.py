@@ -50,6 +50,10 @@ def respaldar() -> bool:
         return False
     try:
         shutil.copytree(DATOS, RESPALDO / "datos", dirs_exist_ok=True)
+        # Una aprobación que ya no vale en la Mac tampoco puede quedar valiendo en el respaldo
+        for viejo in (RESPALDO / "datos" / "salidas").glob("*/aprobado.json"):
+            if not (DATOS / "salidas" / viejo.parent.name / "aprobado.json").exists():
+                viejo.replace(viejo.with_name("aprobado-anterior.json"))
         return True
     except OSError as e:
         app.logger.warning("no se pudo copiar el respaldo: %s", e)

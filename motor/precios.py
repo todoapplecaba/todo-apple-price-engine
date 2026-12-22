@@ -206,7 +206,8 @@ def comparar(estado: dict[int, list[Costo]], reglas: dict, excluir: set[tuple[in
         if len(costos) >= 3:
             mediana = statistics.median(costos.values())
             for pid, v in list(costos.items()):
-                if abs(v - mediana) / mediana > limite:
+                # Solo se frena un precio muy BAJO: uno muy alto nunca es el que se usa (gana el más barato)
+                if (mediana - v) / mediana > limite:
                     c = next(x for x in lista if x.proveedor == pid)
                     avisos.append(Aviso(pid, f"{c.grupo} {c.variante} {color}: {v} es muy distinto al resto de los "
                                         f"proveedores (mediana {mediana:.0f}). Queda fuera hasta confirmar",

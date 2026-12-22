@@ -508,8 +508,17 @@ def normalizar(r: Renglon) -> Resultado:
         # Como la lista de Juan: "Magic Mouse USB-C" y el color aparte ("MAGIC MOUSE WHITE")
         color = "" if r.colores.strip() else next((c.title() for c in ("WHITE", "BLACK") if re.search(rf"\b{c}\b", t)), "")
         return Resultado(Producto("accesorios_apple", "Magic Mouse USB-C", "", tipo="magic_mouse", color=color))
-    if "MAGIC KEYBOARD" in t:
-        return Resultado(Producto("accesorios_apple", _titulo(_sin_marcas(t)), "", tipo="magic_keyboard"))
+    if re.search(r"MAGIC\s?KEY", t):
+        # "MAGIC KEY IPAD PRO 13" (Gabriel) es un teclado, no un iPad
+        t = re.sub(r"MAGIC\s?KEY(BOARD)?\b", "MAGIC KEYBOARD", t).replace('"', "")
+        # Como la lista de Juan: "Magic Keyboard iPad Pro 13 · Black" (el color aparte)
+        color = ""
+        if not r.colores.strip():
+            m = re.search(r"\b(WHITE|BLACK)\b", t)
+            if m:
+                color, t = m.group(1).title(), re.sub(rf"\s*\b{m.group(1)}\b", "", t)
+        nombre = re.sub(r"\bIpad\b", "iPad", _titulo(_sin_marcas(t)).strip())
+        return Resultado(Producto("accesorios_apple", nombre, "", tipo="magic_keyboard", color=color))
     d = r.descripcion.upper().strip()
     adaptador = bool(re.search(r"ADAPTER|ADAPTADOR|\b\d{2,3}\s?W\b", d)) and "CABLE" not in d
     if d.startswith("CABLE") or ("CABLE" in s and not d.startswith("CARGADOR") and not adaptador):

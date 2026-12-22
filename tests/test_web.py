@@ -95,3 +95,18 @@ def test_archivo_viejo_de_contrasenas_sigue_andando(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "ARCHIVO_USUARIOS", archivo)
     u = w._leer_archivo_usuarios()
     assert set(u) == {"juan", "fiamma"} and w.check_password_hash(u["fiamma"], "wxyz")
+
+
+def test_respaldo_no_deja_valiendo_una_aprobacion_vieja(tmp_path, monkeypatch):
+    # Si se vuelve a procesar un día ya aprobado, la aprobación del respaldo de iCloud tampoco vale más
+    import web.app as w
+    datos, icloud = tmp_path / "datos", tmp_path / "icloud"
+    (datos / "salidas" / "2026-12-22").mkdir(parents=True)
+    (datos / "salidas" / "2026-12-22" / "aprobado.json").write_text('{"por": "fiamma"}')
+    monkeypatch.setattr(w, "DATOS", datos)
+    monkeypatch.setattr(w, "RESPALDO", icloud)
+    assert w.respaldar()
+    (datos / "salidas" / "2026-12-22" / "aprobado.json").unlink()
+    assert w.respaldar()
+    dia = icloud / "datos" / "salidas" / "2026-12-22"
+    assert not (dia / "aprobado.json").exists() and (dia / "aprobado-anterior.json").exists()

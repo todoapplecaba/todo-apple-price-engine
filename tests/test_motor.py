@@ -311,3 +311,23 @@ def test_mensajes_traidos_de_whatsapp_22_12():
     cargador = cargar("ip_ricky_cargador.txt", 8)
     assert [(c.grupo, c.color, c.neto) for c in cargador.costos] == [("Cargador Apple 20W", "Todos", 13)]
     assert not cargar("kondor_seminuevos.txt", 3).costos
+
+
+def test_magic_keyboard_de_gabriel_no_es_un_ipad():
+    # "MAGIC KEY IPAD PRO 13"" (Gabriel, 22/12) se leía como iPad sin capacidad
+    carga = cargar_lista('⌨ MAGIC KEY IPAD PRO 13" Black – USD 420', 4, "2026-12-22", REGLAS)
+    assert not [a for a in carga.avisos if a.bloquea]
+    (c,) = carga.costos
+    assert (c.grupo, c.color, c.neto) == ("Magic Keyboard iPad Pro 13", "Black", 420)
+
+
+def test_solo_se_frena_el_precio_muy_bajo(tmp_path):
+    # Cargador 20W del 22/12: un precio muy alto no se usa nunca (gana el más barato), así que no
+    # tiene que bloquear; uno muy bajo sí queda pendiente hasta confirmarlo con el proveedor.
+    listas = [(7, "CARGADOR APPLE 20W USB-C ORIGINAL $20"), (5, "CARGADOR APPLE 20W USB-C ORIGINAL $25"),
+              (1, "CARGADOR APPLE 20W USB-C ORIGINAL $21"), (8, "CARGADOR APPLE 20W USB-C ORIGINAL $13")]
+    carpeta = procesar(date(2026, 12, 22), listas, tmp_path)
+    reporte = (carpeta / "reporte.md").read_text(encoding="utf-8")
+    assert "13 es muy distinto" in reporte and "25 es muy distinto" not in reporte
+    mayorista = (carpeta / "Lista mayorista 2026-12-22.txt").read_text(encoding="utf-8")
+    assert "Cargador Apple 20W · U$ 35" in mayorista   # 20 + 15 de ganancia
