@@ -6,6 +6,7 @@ No interpreta qué producto es: eso lo hace normalizar.py.
 """
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -46,7 +47,10 @@ def limpiar_linea(linea: str) -> str:
     s = re.sub(r"(.)" + TACHADO, "", s)
     s = s.replace(TACHADO, "")
     s = unicodedata.normalize("NFKC", s)
-    s = s.replace("```", "").replace("&#34;", '"').replace("&#39;", "'")
+    s = html.unescape(s.replace("```", ""))
+    # Formato Di Electronics: el precio es un número solo en negrita ("X1 *20* / X10 *19*").
+    s = re.sub(r"(?<![\w*])\*\s?(\d{1,5})\s?\*(?![\w*])", r"USD \1", s)
+    s = re.sub(r"\bX\s?(\d+)\s+USD\s?(\d+)", lambda m: f"USD {m.group(2)}" if m.group(1) == "1" else f"USD {m.group(2)} x{m.group(1)}", s, flags=re.I)
     marca = ""
     sin_espacios = s.lstrip()
     if sin_espacios.startswith("*") and len(sin_espacios) > 1 and _es_emoji(sin_espacios.lstrip("* ")[0:1] or "a"):
@@ -206,11 +210,13 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
         if descripcion and re.search(r"\d", descripcion):
             sin_leer.append(" | ".join(item.original))
         return
+    descripcion = (descripcion or "").strip(" -–—·:")
     for p in pares:
+        desc_p, p["colores"] = _separar_color(descripcion, p["colores"])
         salida.append(
             Renglon(
                 seccion=item.seccion,
-                descripcion=(descripcion or "").strip(" -–—·:"),
+                descripcion=desc_p,
                 atributos=list(atributos),
                 precio=p["precio"],
                 colores=p["colores"],
@@ -218,6 +224,34 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
                 original=" | ".join(item.original),
             )
         )
+
+
+def _es_producto_nuevo(plano: str) -> bool:
+    from .colores import leer_colores
+    antes = re.split(r"US\$|U\$S?|USD|\$", plano, maxsplit=1, flags=re.I)[0]
+    palabras = re.findall(r"[A-Za-zÀ-ÿ]{2,}", antes)
+    if len(palabras) < 4:
+        return False
+    conocidos, desconocidos = leer_colores(antes)
+    return len(desconocidos) > len(conocidos) - len(desconocidos)
+
+
+def _separar_color(descripcion: str, colores: str) -> tuple[str, str]:
+    """"128GB BLACK" o "16GB / 512GB / Silver MDH74LL/A": el color viene pegado a la descripción."""
+    from .colores import leer_colores
+    d = descripcion
+    if "WATCH" not in d.upper():  # en los relojes el código identifica el modelo y se deja
+        d = re.sub(r"\s*(?<!\()\b[A-Z][A-Z0-9]{4}(?:LL|LW|LS|LZ|AM|CH|LE|ZP|LA)/A\b(?!\))", "", d).strip()
+    if colores:
+        return d, colores
+    for patron in (r"^(.*\d\s?(?:GB|TB))\s+([A-Za-z][A-Za-z \-]*)$", r"^(.*)\s/\s*([A-Za-z][A-Za-z ]*)$"):
+        m = re.match(patron, d, re.I)
+        if m:
+            texto = re.sub(r"\s+-\s+", " / ", m.group(2))  # "BLUE - ORANGE"
+            conocidos, desconocidos = leer_colores(texto)
+            if conocidos and not desconocidos:
+                return m.group(1).strip(" /"), texto
+    return d, colores
 
 
 def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
@@ -287,6 +321,13 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
                 _cerrar(item, salida, sin_leer)
                 item = None
                 modelo = plano
+            continue
+        otra_capacidad = (RE_ALMACENAMIENTO_INICIO.match(plano) and RE_ALMACENAMIENTO_INICIO.match(item.cabeza)
+                          and _precio(item.cabeza))  # "256GB ... *1430*" y abajo "512GB ... *1650*"
+        if _precio(plano) and (otra_capacidad or _es_producto_nuevo(plano)):
+            # Renglón sin viñeta con su propio producto y precio (formato Di Electronics)
+            _cerrar(item, salida, sin_leer)
+            item = _Item(seccion, plano, cruda.strip())
             continue
         item.lineas.append(linea)
         item.original.append(cruda.strip())

@@ -143,3 +143,18 @@ def test_ip_ricky():
     assert normalizar(macs[0]).pendiente  # la Neo no dice la RAM: queda pendiente
     coral = leer_lista("\n".join(_texto(f) for f in ("2026-12-22_6-coral_01.txt", "2026-12-22_6-coral_02_ps5.txt")))[0]
     assert all("QUEDA" not in r.colores for r in coral)
+
+
+def test_di_electronics():
+    from motor.colores import leer_colores
+    cargadores = leer_lista(_texto("2026-12-22_7-di-electronics_01.txt"))[0]
+    nombres = [normalizar(r).producto.nombre for r in cargadores]
+    assert nombres[:3] == ["Cargador Apple 20W", "Cable Apple USB-C a Lightning 1 m", "Cable Apple USB-C a USB-C 1 m"]
+    assert cargadores[0].precio == 20 and cargadores[0].por_cantidad == {10: 19, 20: 18}
+    mac = leer_lista(_texto("2026-12-22_7-di-electronics_02.txt"))[0]
+    assert normalizar(mac[3]).producto.nombre == 'MacBook Air M5 13" 16/512GB' and leer_colores(mac[3].colores)[0] == ["Silver"]
+    assert normalizar(mac[1]).producto.clave == "WATCH|COD:MF1H4"
+    nuevos = leer_lista(_texto("2026-12-22_7-di-electronics_06.txt"))[0]
+    pro_max = [r for r in nuevos if r.precio in (1430, 1650)]
+    assert [normalizar(r).producto.nombre for r in pro_max] == ["iPhone 18 Pro Max 256GB", "iPhone 18 Pro Max 512GB"]
+    assert leer_colores(pro_max[1].colores)[0] == ["Burgundy", "Silver"]

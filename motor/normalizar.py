@@ -103,7 +103,7 @@ def _ram_alm(texto: str) -> tuple[str | None, str | None]:
     if m:
         unidad = m.group(3) or ("TB" if m.group(2) in ("1", "2") else "GB")
         return m.group(1), f"{m.group(2)}{unidad}"
-    m = re.search(r"\b(8|12|16|18|24|32|36|48|64|96|128)\s?GB\s+(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB"
+    m = re.search(r"\b(4|6|8|12|16|18|24|32|36|48|64|96|128)\s?(?:GB)?\s*(?:\+\s*)?(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB", "12 + 512GB"
     if m:
         return m.group(1), f"{m.group(2)}{m.group(3)}"
     return None, _almacenamiento(texto)
@@ -304,8 +304,9 @@ def _airpods(r: Renglon, t: str) -> Resultado:
 
 def _cable(r: Renglon, t: str, apple: bool) -> Resultado:
     tt = t.replace("USBC", "USB-C").replace("TIPO C", "USB-C")
-    tt = re.sub(r"USB\s?C\b", "USB-C", tt)
-    largo = re.search(r"\b(\d(?:[.,]\d)?)\s?M(?:TS|ETROS?)?\b", tt)
+    tt = re.sub(r"USB\s?-?\s?C\b", "USB-C", tt)
+    tt = re.sub(r"USB-C\s?/\s?USB-C", "USB-C A USB-C", tt)  # "(USB-C /USB -C)"
+    largo = re.search(r"\b(\d(?:[.,]\d)?)\s?M(?:TS?|ETROS?)?\b", tt)
     if not largo:
         return Resultado(pendiente="el cable no aclara el largo (si no lo especifica, no se carga)")
     if re.search(r"\bC\s?A\s?L\b|LIGHTNING", tt):
@@ -361,7 +362,7 @@ def _categoria_generica(t: str, seccion: str) -> str | None:
         return "meta"
     if "MOTOROLA" in t:
         return "motorola"
-    if re.search(r"XIAOMI|REDMI|\bPOCO\b", t):
+    if re.search(r"XIAOMI|REDMI|\bPOCO\b", t) or re.search(r"XIAOMI|REDMI", s) and re.search(r"\bNOTE\b", t):
         return "xiaomi"
     if re.search(r"INFINIX|REALME|OUKITEL|HOTWAV|TECNO|ZTE|NOKIA", t):
         return "otras_marcas"
@@ -415,9 +416,10 @@ def normalizar(r: Renglon) -> Resultado:
     if "MAGIC KEYBOARD" in t:
         return Resultado(Producto("accesorios_apple", _titulo(_sin_marcas(t)), "", tipo="magic_keyboard"))
     d = r.descripcion.upper().strip()
-    if d.startswith("CABLE") or ("CABLE" in s and not d.startswith("CARGADOR")):
+    adaptador = bool(re.search(r"ADAPTER|ADAPTADOR|\b\d{2,3}\s?W\b", d)) and "CABLE" not in d
+    if d.startswith("CABLE") or ("CABLE" in s and not d.startswith("CARGADOR") and not adaptador):
         return _cable(r, t, apple="APPLE" in t or ("ORIGINAL" in s and "SAMSUNG" not in t))
-    if d.startswith("CARGADOR") or ("CARGADOR" in s and not _es_equipo(t)):
+    if d.startswith("CARGADOR") or adaptador and not _es_equipo(t) or ("CARGADOR" in s and not _es_equipo(t)):
         return _cargador(r, t, s)
     if "WATCH" in t and "APPLE" in t or "APPLE WATCH" in s:
         return _watch(t)
