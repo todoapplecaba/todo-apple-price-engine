@@ -86,3 +86,12 @@ def test_primera_vez_elige_contrasenas_en_la_pagina(tmp_path, monkeypatch):
     assert r.status_code == 302 and archivo.exists() and "abcd" not in archivo.read_text()
     r = c.post("/entrar", data={"usuario": "fiamma", "clave": "wxyz"})
     assert r.status_code == 302 and r.location.endswith("/")
+
+
+def test_archivo_viejo_de_contrasenas_sigue_andando(tmp_path, monkeypatch):
+    import web.app as w
+    archivo = tmp_path / "usuarios.txt"
+    archivo.write_text("juan:abcd;fiamma:wxyz")
+    monkeypatch.setattr(w, "ARCHIVO_USUARIOS", archivo)
+    u = w._leer_archivo_usuarios()
+    assert set(u) == {"juan", "fiamma"} and w.check_password_hash(u["fiamma"], "wxyz")

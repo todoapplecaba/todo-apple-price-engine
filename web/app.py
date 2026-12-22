@@ -72,8 +72,12 @@ NOMBRES = ("juan", "fiamma")
 
 def _leer_archivo_usuarios() -> dict[str, str]:
     if ARCHIVO_USUARIOS and ARCHIVO_USUARIOS.exists():
+        texto = ARCHIVO_USUARIOS.read_text(encoding="utf-8").strip()
+        if not texto.startswith("{"):  # formato viejo "juan:clave;fiamma:clave", elegido en Terminal
+            return {u.strip().lower(): generate_password_hash(c.strip(), method="pbkdf2:sha256")
+                    for u, c in (par.split(":", 1) for par in texto.split(";") if ":" in par)}
         try:
-            datos = json.loads(ARCHIVO_USUARIOS.read_text(encoding="utf-8"))
+            datos = json.loads(texto)
             return {u: h for u, h in datos.items() if isinstance(h, str)}
         except ValueError:
             return {}
