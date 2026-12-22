@@ -47,7 +47,7 @@ def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: di
             if res.producto and res.producto.categoria == "samsung" and res.producto.ram:
                 catalogo.append(res.producto)
     cargas = unir_cargas([cargar_lista(t, pid, fstr, reglas, catalogo) for pid, t in listas])
-    estado = leer_estado(datos)
+    estado = leer_estado(datos, antes_de=fstr)
     info = []
     for c in cargas:
         salieron = aplicar_carga(estado, c)
@@ -67,6 +67,11 @@ def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: di
     hist = datos / "historial"
     hist.mkdir(parents=True, exist_ok=True)
     previos = sorted(p for p in hist.glob("*.json") if p.stem < fstr)
+    # Las listas pegadas se guardan tal cual: los proveedores no guardan las anteriores
+    entradas = datos / "entradas" / fstr
+    entradas.mkdir(parents=True, exist_ok=True)
+    for i, (pid, texto) in enumerate(listas, 1):
+        (entradas / f"{pid}-{i}.txt").write_text(texto, encoding="utf-8")
     anterior = json.loads(previos[-1].read_text(encoding="utf-8")) if previos else []
     actual = [{"producto": f"{x.grupo} {x.variante}".strip(), "color": x.color, "mejor": x.mejor,
                "donde": [nombres[i] for i in x.donde], "mayorista": x.mayorista, "minorista": x.minorista}
@@ -74,7 +79,7 @@ def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: di
     (hist / f"{fstr}.json").write_text(json.dumps(actual, ensure_ascii=False, indent=1), encoding="utf-8")
     (carpeta / "reporte.md").write_text(reporte(fecha, info, avisos, _cambios(anterior, filas) if previos else [],
                                                 nombres), encoding="utf-8")
-    guardar_estado(datos, estado)
+    guardar_estado(datos, estado, fstr)
     return carpeta
 
 

@@ -1,0 +1,16 @@
+# Configuración para Render (https://render.com). Las claves se cargan en el panel, no acá.
+services:
+  - type: web
+    name: todo-apple-listas
+    runtime: docker
+    plan: starter
+    autoDeploy: false
+    disk:
+      name: datos
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: USUARIOS
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true

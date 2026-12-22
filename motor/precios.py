@@ -181,18 +181,22 @@ def comparar(estado: dict[int, list[Costo]], reglas: dict, excluir: set[tuple[in
 
 
 # ---------------------------------------------------------------- estado entre días
-def leer_estado(carpeta: Path) -> dict[int, list[Costo]]:
-    ruta = carpeta / "estado.json"
-    if not ruta.exists():
+def leer_estado(carpeta: Path, antes_de: str | None = None) -> dict[int, list[Costo]]:
+    """Estado de precios vigente antes de una fecha (para poder volver a procesar un día corregido)."""
+    estados = sorted((carpeta / "estados").glob("*.json"))
+    if antes_de:
+        estados = [e for e in estados if e.stem < antes_de]
+    if not estados:
         return {}
-    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    datos = json.loads(estados[-1].read_text(encoding="utf-8"))
     return {int(pid): [Costo(**c) for c in lista] for pid, lista in datos.items()}
 
 
-def guardar_estado(carpeta: Path, estado: dict[int, list[Costo]]) -> None:
-    carpeta.mkdir(parents=True, exist_ok=True)
+def guardar_estado(carpeta: Path, estado: dict[int, list[Costo]], fecha: str) -> None:
+    (carpeta / "estados").mkdir(parents=True, exist_ok=True)
     datos = {str(pid): [asdict(c) for c in lista] for pid, lista in sorted(estado.items())}
-    (carpeta / "estado.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+    (carpeta / "estados" / f"{fecha}.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1),
+                                                       encoding="utf-8")
 
 
 def aplicar_carga(estado: dict[int, list[Costo]], carga: Carga) -> list[str]:

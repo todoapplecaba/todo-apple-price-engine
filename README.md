@@ -61,7 +61,31 @@ corrió el motor con las listas del 21/12 de 3 de los 8 proveedores y se compar�
 armó Juan ese día. De los 271 renglones que aparecen en las dos, 242 dan exactamente el mismo precio
 y ninguno da más barato. Los 29 que dan más caro son productos que algún otro proveedor tenía más baratos.
 
-## Próximas etapas
+## Página web privada
 
-- Página web privada para Juan y Fiamma: pegar las listas, revisar los pendientes, aprobar y descargar.
+`web/app.py` es la página para Juan y Fiamma:
+
+1. Se entra con usuario y contraseña.
+2. Se pega la lista de cada proveedor en su casilla.
+3. Se revisan los pendientes y la vista previa.
+4. Se aprueba.
+5. Se descargan el TXT mayorista, el TXT minorista y el PDF.
+
+Antes de aprobar no se puede descargar. Si se vuelve a procesar el día, hay que aprobar de nuevo. Las
+listas pegadas quedan guardadas tal cual en `datos/entradas/`.
+
+Para probarla en una Mac:
+
+```bash
+pip3 install -r requirements.txt
+USUARIOS="juan:CLAVE;fiamma:CLAVE" python3 -m web.app
+# abrir http://127.0.0.1:8000
+```
+
+En un servidor se usa el `Dockerfile`, que incluye Chromium para el PDF. Para Render están `render.yaml`
+y un disco en `/var/data`, donde quedan el historial y las listas. Las claves van en las variables
+`USUARIOS` y `SECRET_KEY`, nunca en el código.
+
+## Próximas mejoras
+
 - Mejorar los nombres de Apple Watch y de las Mac de escritorio, que hoy se cargan con el texto del proveedor.
