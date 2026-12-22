@@ -253,3 +253,30 @@ def test_colores_por_modelo_duo_e_iphone_17():
     colores = {(x.grupo, x.color) for x in c.costos}
     assert ("iPhone 17", "Mist Blue") in colores and ("iPhone 17", "Sage") in colores
     assert ("iPhone Duo", "Night Sky") in colores and ("iPhone Duo", "Star White") in colores
+
+
+def test_volver_a_procesar_el_dia_suma_los_mensajes(tmp_path):
+    reglas = cargar_reglas()
+    listas = Path(__file__).parent / "listas"
+    c1 = (listas / "2026-12-22_6-coral_01.txt").read_text(encoding="utf-8")
+    c2 = (listas / "2026-12-22_6-coral_02_ps5.txt").read_text(encoding="utf-8")
+    y = (listas / "2026-12-22_2-yoni_01.txt").read_text(encoding="utf-8")
+    dia = date(2026, 12, 22)
+    procesar(dia, [(6, c1), (2, y)], tmp_path, reglas)
+    antes = (tmp_path / "salidas" / "2026-12-22" / "costos.csv").read_text(encoding="utf-8").count("\\n")
+    procesar(dia, [(6, c2)], tmp_path, reglas)  # llega un mensaje nuevo de Coral
+    despues = (tmp_path / "salidas" / "2026-12-22" / "costos.csv").read_text(encoding="utf-8")
+    assert "Yoni" in despues and "Sony PS5" in despues
+    assert despues.count("\\n") >= antes
+    entradas = sorted(p.name for p in (tmp_path / "entradas" / "2026-12-22").glob("*.txt"))
+    assert entradas == ["2-2.txt", "6-1.txt", "6-3.txt"]
+    procesar(dia, [(6, c2)], tmp_path, reglas)  # el mismo mensaje pegado otra vez no se duplica
+    assert len(list((tmp_path / "entradas" / "2026-12-22").glob("*.txt"))) == 3
+
+
+def test_dos_mensajes_del_mismo_proveedor_vale_el_ultimo(tmp_path):
+    from motor.precios import leer_estado
+    reglas = cargar_reglas()
+    procesar(date(2026, 12, 22), [(5, "▪IPHONE 17 256GB ESIM *$950*\nBLACK\n")], tmp_path, reglas)
+    procesar(date(2026, 12, 22), [(5, "▪IPHONE 17 256GB ESIM *$940*\nBLACK\n")], tmp_path, reglas)
+    assert [(c.color, c.neto) for c in leer_estado(tmp_path)[5]] == [("Black", 940)]

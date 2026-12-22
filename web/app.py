@@ -256,7 +256,7 @@ def inicio():
     proveedores = cargar_reglas()["proveedores"]
     return pagina("""<div class="card"><h2>Cargar las listas del día</h2>
 <p class="ayuda">Pegá cada lista tal cual llega por WhatsApp. Si un proveedor mandó varios mensajes, pegalos todos juntos en su casilla.
-Si no mandó lista, dejala vacía y quedan sus últimos precios. Nada se envía: después revisás y aprobás.</p>
+Si no mandó lista, dejala vacía y quedan sus últimos precios. Si ya cargaste ese día, pegá solo los mensajes nuevos: se suman a los anteriores. Nada se envía: después revisás y aprobás.</p>
 <form method="post" action="{{ url_for('procesar_dia') }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>Fecha</label><input type="date" name="fecha" value="{{ hoy }}">

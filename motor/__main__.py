@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -35,10 +36,29 @@ def _cambios(anterior: list[dict], filas) -> list[dict]:
     return salida
 
 
+def _entradas_del_dia(carpeta: Path) -> list[tuple[int, str]]:
+    """Mensajes pegados ese día, en el orden en que se cargaron ("PROVEEDOR-ORDEN.txt")."""
+    if not carpeta.exists():
+        return []
+    archivos = []
+    for f in carpeta.glob("*.txt"):
+        m = re.match(r"^(\d+)-(\d+)$", f.stem)
+        if m:
+            archivos.append((int(m.group(2)), int(m.group(1)), f))
+    return [(pid, f.read_text(encoding="utf-8")) for _, pid, f in sorted(archivos)]
+
+
 def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: dict | None = None) -> Path:
     reglas = reglas or cargar_reglas()
     nombres = {p["id"]: p["nombre"] for p in reglas["proveedores"]}
     fstr = fecha.isoformat()
+    # Lo que ya se pegó ese mismo día se suma a lo nuevo: volver a procesar un día con un mensaje
+    # nuevo de un proveedor no tiene que borrar los mensajes anteriores (ni los de otros proveedores).
+    entradas = datos / "entradas" / fstr
+    previas = _entradas_del_dia(entradas)
+    textos_previos = {(pid, t.strip()) for pid, t in previas}
+    nuevas = [(pid, t) for pid, t in listas if (pid, t.strip()) not in textos_previos]
+    listas = previas + nuevas
     # Catálogo del día para completar la RAM de Samsung (regla del 22/12)
     catalogo = []
     for _, texto in listas:
@@ -69,10 +89,9 @@ def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: di
     hist.mkdir(parents=True, exist_ok=True)
     previos = sorted(p for p in hist.glob("*.json") if p.stem < fstr)
     # Las listas pegadas se guardan tal cual: los proveedores no guardan las anteriores
-    entradas = datos / "entradas" / fstr
     entradas.mkdir(parents=True, exist_ok=True)
-    for i, (pid, texto) in enumerate(listas, 1):
-        (entradas / f"{pid}-{i}.txt").write_text(texto, encoding="utf-8")
+    for i, (pid, texto) in enumerate(nuevas, len(previas) + 1):
+        (entradas / f"{pid}-{i}.txt").write_text(texto, encoding="utf-8")  # nunca se pisa una anterior
     anterior = json.loads(previos[-1].read_text(encoding="utf-8")) if previos else []
     actual = [{"producto": f"{x.grupo} {x.variante}".strip(), "color": x.color, "mejor": x.mejor,
                "donde": [nombres[i] for i in x.donde], "mayorista": x.mayorista, "minorista": x.minorista}

@@ -311,4 +311,15 @@ def unir_cargas(cargas: list[Carga]) -> list[Carga]:
             u.parcial = u.parcial and c.parcial
         else:
             por_prov[c.proveedor] = c
+    # Mismo producto y color en dos mensajes del mismo proveedor: vale el último (regla del 22/12)
+    for u in por_prov.values():
+        ultimo: dict[tuple[str, str], Costo] = {}
+        for c in u.costos:
+            previo = ultimo.pop((c.clave, c.color), None)
+            if previo and previo.publicado != c.publicado:
+                u.avisos.append(Aviso(u.proveedor, f"{c.grupo} {c.variante} {c.color}: vino en dos mensajes; "
+                                      f"se tomó el último ({c.publicado}, antes {previo.publicado})",
+                                      c.original, False))
+            ultimo[(c.clave, c.color)] = c
+        u.costos = list(ultimo.values())
     return list(por_prov.values())
