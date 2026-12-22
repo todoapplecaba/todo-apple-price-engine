@@ -111,12 +111,21 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
         vistos.setdefault((c.clave, c.color), []).append(c)
     finales = []
     for (clave, color), lista in vistos.items():
-        precios = sorted({c.publicado for c in lista})
-        if len(precios) > 1:
-            avisos.append(Aviso(proveedor, f"{lista[0].grupo} {lista[0].variante} {color}: aparece dos veces con precios "
-                                f"distintos ({', '.join(map(str, precios))}). Queda fuera hasta confirmar",
+        if clave.split("|")[1].startswith("COD:") and len({c.grupo for c in lista}) > 1:
+            # Mismo código de Apple con dos descripciones distintas: seguramente un error de tipeo
+            avisos.append(Aviso(proveedor, f"el código {clave.split(':')[1]} aparece en productos distintos "
+                                f"({' / '.join(sorted({c.grupo for c in lista}))}). Queda fuera hasta confirmar",
                                 " || ".join(c.original for c in lista), True))
             continue
+        precios = sorted({c.publicado for c in lista})
+        if len(precios) > 1:
+            # Regla del 22/12 (Fiamma): si el precio cambia en el día, vale el último que pasaron.
+            ultimo = lista[-1]
+            anteriores = ", ".join(str(c.publicado) for c in lista[:-1] if c.publicado != ultimo.publicado)
+            avisos.append(Aviso(proveedor, f"{ultimo.grupo} {ultimo.variante} {color}: aparece con precios distintos; "
+                                f"se tomó el último ({ultimo.publicado}, antes {anteriores})",
+                                " || ".join(c.original for c in lista), False))
+            lista = [ultimo] + [c for c in lista[:-1] if c.publicado == ultimo.publicado]
         # Mismo precio repetido (por ejemplo, un mensaje de ofertas por cantidad): se juntan las cantidades
         cantidades = {}
         for c in lista:

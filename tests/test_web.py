@@ -38,7 +38,7 @@ def test_flujo_completo(tmp_path, monkeypatch):
     })
     assert r.status_code == 302
     pagina = c.get("/dia/2026-12-21").get_data(as_text=True)
-    assert "Borrador" in pagina and "1340, 1370" in pagina
+    assert "Borrador" in pagina and "se tomó el último" in pagina
     # antes de aprobar no se puede descargar
     assert c.get("/dia/2026-12-21/archivo/Lista mayorista 2026-12-21.txt").status_code == 403
     c.post("/dia/2026-12-21/aprobar", data={"csrf": _csrf(pagina)})

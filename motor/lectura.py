@@ -47,7 +47,9 @@ def limpiar_linea(linea: str) -> str:
     s = re.sub(r"(.)" + TACHADO, "", s)
     s = s.replace(TACHADO, "")
     s = unicodedata.normalize("NFKC", s)
-    s = html.unescape(s.replace("```", ""))
+    s = html.unescape(s.replace("```", "")).replace("”", '"').replace("“", '"')
+    if re.fullmatch(r"[\W_]*(NUEVAS? REBAJAS|SUPER INGRESOS?|\+ ?CELL)[\W_]*", unicodedata.normalize("NFKC", s).upper()):
+        return ""  # carteles de Kondor que no son secciones
     # Formato Di Electronics: el precio es un número solo en negrita ("X1 *20* / X10 *19*").
     s = re.sub(r"\bX\s?(\d+)\s+\*\s?(\d{1,5})\s?\*(?![\w*])",
                lambda m: f"USD {m.group(2)}" if m.group(1) == "1" else f"USD {m.group(2)} x{m.group(1)}", s, flags=re.I)
@@ -68,6 +70,9 @@ def limpiar_linea(linea: str) -> str:
     elif sin_espacios and _es_emoji(sin_espacios[0]) and RE_PRECIO.search(unicodedata.normalize("NFKC", sin_espacios)):
         marca = VIÑETA  # formato Coral: "🔥 *Producto* - *US$810*"
         s = "".join(c for c in sin_espacios if not _es_emoji(c))
+    elif sin_espacios and _es_emoji(sin_espacios[0]) and re.search(r"[—-]\s*NUEV[OA]S\s+EN\s+CAJA", sin_espacios.upper()):
+        marca = SECCION  # Kondor: "⌚ APPLE WATCH — Nuevos en caja sellada"
+        s = re.split(r"\s[—-]\s", "".join(c for c in sin_espacios if not _es_emoji(c)), maxsplit=1)[0]
     elif sin_espacios and _es_emoji(sin_espacios[0]):
         resto = "".join(c for c in sin_espacios if not _es_emoji(c)).replace("*", "").strip()
         letras = [c for c in resto if c.isalpha()]
@@ -170,6 +175,9 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
                     atributos.append("TECLADO ESPAÑOL")
             if not colores and "—" in resto:
                 colores, resto = resto.split("—", 1)[1], ""
+            if re.search(r"\[TECLADO\s+ESP", colores, re.I):
+                colores = re.sub(r"\[TECLADO\s+ESP[^\]]*\]", "", colores, flags=re.I)
+                atributos.append("TECLADO ESPAÑOL")
             extra = resto.strip(" -·—/")
             if extra:
                 atributos.append(extra)
@@ -273,8 +281,16 @@ def _formato_bloques(texto: str) -> str | None:
     en otra línea ("U$ 750"). Se reescribe como "▪ producto – precio | colores", que ya se lee.
     Devuelve None si la lista no tiene ese formato."""
     lineas = texto.splitlines()
-    if sum(1 for l in lineas if RE_SOLO_PRECIO.match(l)) < 5:
+    solo_precio = [i for i, l in enumerate(lineas) if RE_SOLO_PRECIO.match(l)]
+    if len(solo_precio) < 5:
         return None
+
+    def bajo_titulo(i: int) -> bool:  # la línea de arriba es un título con emoji o "CÓDIGO - color"
+        arriba = next((lineas[j].strip() for j in range(i - 1, -1, -1) if lineas[j].strip()), "")
+        return bool(arriba) and (_es_emoji(arriba[0]) or bool(RE_COD_APPLE.search(arriba))
+                                 or not RE_PRECIO.search(arriba) and not arriba.startswith(("▔", "*", "`")))
+    if sum(bajo_titulo(i) for i in solo_precio) < 0.8 * len(solo_precio) or "▔" in texto:
+        return None  # Kondor también tiene precios solos en una línea, pero separa con "▔▔▔"
     from .colores import leer_colores
     bloques: list[list[str]] = []  # cada bloque: [título, líneas...]; "" marca línea en blanco
     for l in lineas:
@@ -444,6 +460,9 @@ def _formato_belgrano(texto: str) -> str | None:
 
 def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
     """Devuelve (renglones con precio, líneas con producto que no se pudieron leer)."""
+    # Varios mensajes pegados en una línea (formato Kondor): "... — Blue.  ```⌚ APPLE WATCH"
+    texto = re.sub(r"```[.\s]*```\s*(?=[^\w\s*`])", "\n", texto)
+    texto = re.sub(r"\.\s+```(?=[^\w\s*`])", "\n", texto)
     texto = _formato_belgrano(texto) or _formato_bloques(texto) or texto
     salida: list[Renglon] = []
     sin_leer: list[str] = []
@@ -465,7 +484,7 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             item = None
             texto_modelo = "".join(c for c in linea[2:] if not _es_emoji(c)).strip()
             texto_modelo = re.sub(r"^ACCESORIOS\s+", "", texto_modelo, flags=re.I)  # "Accesorios PS5" + "Joystick"
-            modelo = texto_modelo if len(texto_modelo) <= 40 else ""
+            modelo = texto_modelo if len(texto_modelo) <= 60 else ""
             subtitulo_emoji = bool(modelo)
             continue
         if linea.startswith(VIÑETA):
@@ -513,6 +532,8 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
                 _cerrar(item, salida, sin_leer)
                 item = None
                 modelo = plano
+                # "*SE 3*" en negrita y debajo "40mm · *U$ 275* — Midnight": un renglón por variante
+                subtitulo_emoji = linea.startswith(NEGRITA)
             continue
         otra_capacidad = (RE_ALMACENAMIENTO_INICIO.match(plano) and RE_ALMACENAMIENTO_INICIO.match(item.cabeza)
                           and _precio(item.cabeza))  # "256GB ... *1430*" y abajo "512GB ... *1650*"

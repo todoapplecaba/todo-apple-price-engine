@@ -8,7 +8,7 @@ CONOCIDOS = [
     "Star White", "Night Sky", "Mist Blue", "Sky Blue", "Ice Blue", "Light Blue", "Dark Blue",
     "Light Violet", "Light Gray", "Light Gold", "Space Gray", "Space Black", "Jet Black",
     "Midnight Black", "Mocha Brown", "Rose Gold", "Lily Pad", "Sky Teal", "Chroma Teal",
-    "Cosmic Red", "Starlight Blue", "Natural Titanium", "Desert Titanium",
+    "Cosmic Red", "Starlight Blue", "Natural Titanium", "Desert Titanium", "Dark Bronze",
     "Black", "White", "Silver", "Blue", "Orange", "Glacier", "Burgundy", "Lavender", "Sage",
     "Pink", "Teal", "Ultramarine", "Natural", "Desert", "Gold", "Golden", "Midnight", "Starlight",
     "Green", "Violet", "Olive", "Navy", "Gray", "Charcoal", "Pistachio", "Blueberry", "Purple",

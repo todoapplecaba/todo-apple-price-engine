@@ -82,10 +82,13 @@ def test_ram_de_samsung_se_completa_si_hay_una_sola_opcion():
     assert s26u.clave in claves_cesar
 
 
-def test_precio_duplicado_en_la_misma_lista_queda_pendiente():
+def test_precio_repetido_vale_el_ultimo_con_aviso():
+    # Regla del 22/12 (Fiamma): si el precio cambia en el día, vale el último que pasaron.
     carga = cargar_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"), 5, "2026-12-21", REGLAS)
-    assert any("1340, 1370" in a.texto and a.bloquea for a in carga.avisos)
-    assert not any(c.grupo == "iPhone 18 Pro" and c.variante == "256GB" and c.color == "Silver" for c in carga.costos)
+    aviso = next(a for a in carga.avisos if "se tomó el último" in a.texto and "iPhone 18 Pro 256GB Silver" in a.texto)
+    assert not aviso.bloquea
+    silver = [c for c in carga.costos if c.grupo == "iPhone 18 Pro" and c.variante == "256GB" and c.color == "Silver"]
+    assert len(silver) == 1
 
 
 def test_tramos_de_ganancia():
@@ -142,7 +145,7 @@ def test_ip_ricky():
     air = normalizar(macs[5]).producto
     assert macs[5].precio == 1245 and air.variante == "16/512GB"
     assert "teclado" in (normalizar(macs[1]).pendiente or "") or "ESPAÑOL" in " ".join(macs[1].atributos)
-    assert normalizar(macs[0]).pendiente  # la Neo no dice la RAM: queda pendiente
+    assert normalizar(macs[0]).producto.nombre == 'MacBook Neo 13" 8/256GB'  # toda Neo es de 8GB (Fiamma, 22/12)
     coral = leer_lista("\n".join(_texto(f) for f in ("2026-12-22_6-coral_01.txt", "2026-12-22_6-coral_02_ps5.txt")))[0]
     assert all("QUEDA" not in r.colores for r in coral)
 
@@ -201,3 +204,17 @@ def test_belgrano():
     assert any(r.por_cantidad == {5: 1655, 10: 1645} for r in oferta)
     reloj = leer_lista(_texto("2026-12-22_1-belgrano_02_ipad_watch.txt"))[0]
     assert sum(1 for r in reloj if r.precio == 280) == 3  # tres mallas bajo "44mm - u$ 280"
+
+
+def test_kondor_22_12():
+    from motor.colores import leer_colores
+    filas = leer_lista(_texto("2026-12-22_3-kondor_01.txt"))[0]
+    res = [(normalizar(r), r) for r in filas]
+    nombres = {(n.producto.nombre, r.precio) for n, r in res if n.producto}
+    assert ("Apple Watch SE 3 40 mm", 275) in nombres
+    assert ('iPad Air M4 11" 256GB', 895) in nombres
+    assert ("Samsung S26 Ultra 512GB", 1170) in nombres
+    assert ("Sony PS5 Digital 825GB (astrobot + gran turismo)", 960) in nombres or any(p == 960 for _, p in nombres)
+    assert any(n.ignorado and "5ta" in r.descripcion for n, r in res)  # iPad 5ta Gen afuera
+    reloj = next(r for n, r in res if r.precio == 400)
+    assert leer_colores(reloj.colores)[0] == ["Black", "Dark Bronze", "Light Gold"]

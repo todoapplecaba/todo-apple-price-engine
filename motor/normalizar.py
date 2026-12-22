@@ -85,6 +85,10 @@ def _t(r: Renglon) -> str:
     # Formato Coral: el modelo está en el título ("IPHONE 18 PRO") y el renglón dice solo "256GB"
     if "IPHONE" in s and "IPHONE" not in t and re.match(r"^\s*\d+\s?(GB|TB)\b", t):
         t = s + " " + t
+    if "APPLE WATCH" in s and "WATCH" not in t:
+        t = "APPLE WATCH " + t  # Kondor: "SE 3 40mm" bajo "APPLE WATCH"
+    if "SAMSUNG" in s and "SAMSUNG" not in t and t.strip().startswith("GALAXY"):
+        t = "SAMSUNG " + t
     return t
 
 
@@ -106,7 +110,7 @@ def _ram_alm(texto: str) -> tuple[str | None, str | None]:
     m = re.search(r"\b(\d{1,2})\s?GB\s?RAM\b.*?\b(\d+)\s?(GB|TB)\b", texto)  # "16GB RAM, 1TB"
     if m:
         return m.group(1), f"{m.group(2)}{m.group(3)}"
-    m = re.search(r"\b(4|6|8|12|16|18|24|32|36|48|64|96|128)\s?(?:GB)?\s*(?:\+\s*)?(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB", "12 + 512GB"
+    m = re.search(r"\b(4|6|8|12|16|18|24|32|36|48|64|96|128)\s?(?:GB)?\s*(?:[+·]\s*)?(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB", "12 + 512GB"
     if m:
         return m.group(1), f"{m.group(2)}{m.group(3)}"
     return None, _almacenamiento(texto)
@@ -246,6 +250,8 @@ def _mac(r: Renglon, t: str) -> Resultado:
         return Resultado(pendiente="no se reconoce el modelo de MacBook")
     if not tam:
         return Resultado(pendiente="falta el tamaño de la MacBook")
+    if modelo == "Neo" and alm and not ram:
+        ram = "8"  # toda MacBook Neo es de 8GB, aunque el proveedor no lo diga (Fiamma, 22/12)
     if not ram or not alm:
         return Resultado(pendiente="falta la RAM o el disco de la MacBook")
     teclado = " (teclado español)" if re.search(r"ESPA[ÑN]OL|\bESP\b", tt) else ""
@@ -384,6 +390,8 @@ def normalizar(r: Renglon) -> Resultado:
         estado = "cpo"
     elif "TESTER" in t or "TESTER" in s and "IPHONE" in s:
         estado = "tester"
+    if "IPAD" in t and re.search(r"\b5\s?(TA|TH)\s?GEN", t):
+        return Resultado(ignorado="iPad 5ta generación: modelo viejo, no entra (Fiamma, 22/12)")
     if estado != "nuevo":
         # Regla del 22/12 (Fiamma): tester, CPO y usados no entran en ninguna lista.
         return Resultado(ignorado="tester o CPO: no entra en las listas")
