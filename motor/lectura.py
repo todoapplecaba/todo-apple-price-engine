@@ -157,6 +157,8 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
             elif descripcion is None:
                 descripcion = ""
             previo = antes.strip(" -•·—:()") if i > 0 else ""
+            if re.fullmatch(r"X\s?\d+", previo, re.I):
+                previo = ""  # "X1 USD 400": cantidad, no color
             colores = _parentesis(despues) or previo  # "Glacier *USD 1370*": color antes del precio
             resto = re.sub(r"\([^)]*\)", " ", despues)
             if not colores and "|" in resto:
