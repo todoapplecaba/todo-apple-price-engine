@@ -231,3 +231,16 @@ def test_apple_watch_se_agrupa_por_caja_sin_malla():
     s10 = [normalizar(r).producto.color for r in leer_lista(_texto("2026-12-22_5-cesar-mieres_01.txt"))[0]
            if "S10 46MM" in r.descripcion]
     assert sorted(s10) == ["Black", "Rose Gold"]
+
+
+def test_xiaomi_5g_solo_se_une_si_hay_una_version():
+    from motor.precios import unificar_5g
+    reglas = cargar_reglas()
+    cesar = ("▪XIAOMI REDMI NOTE 17 4/128GB *$215*\n▪XIAOMI REDMI NOTE 17 5G 6/128GB *$250*\n"
+             "▪XIAOMI REDMI NOTE 17 PRO 5G 8/256GB *$365*\n")
+    di = "📲 XIAOMI\n\nNOTE 17 PRO 8/256GB BLACK *360*\n"
+    cargas = [cargar_lista(cesar, 5, "2026-12-22", reglas), cargar_lista(di, 7, "2026-12-22", reglas)]
+    unificar_5g(cargas)
+    grupos = {(c.proveedor, c.grupo) for carga in cargas for c in carga.costos}
+    assert (7, "Xiaomi Redmi Note 17 Pro 5G 8/256GB") in grupos  # única versión: se une
+    assert (5, "Xiaomi Redmi Note 17 4/128GB") in grupos  # César tiene con y sin 5G: queda aparte

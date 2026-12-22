@@ -8,6 +8,7 @@ Documento de Juan, secciones 1, 3, 4 y 5:
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -256,6 +257,38 @@ def aplicar_carga(estado: dict[int, list[Costo]], carga: Carga) -> list[str]:
                        for c in anteriores if (c.clave, c.color) not in claves_nuevas})
     estado[carga.proveedor] = otras + list(carga.costos)
     return salieron
+
+
+_RED = re.compile(r"\s+\b([45]G)\b", re.I)
+_MEMORIA = re.compile(r"\s+\d+/\d+\s?(GB|TB)\b.*$", re.I)
+
+
+def unificar_5g(cargas: list[Carga]) -> None:
+    """Xiaomi: unos proveedores escriben "5G" y otros no.
+
+    Se unen solo cuando el modelo existe en una única versión: si algún proveedor
+    lista el mismo modelo con y sin 5G, o en 4G, quedan separados."""
+    versiones: dict[str, set[str]] = {}
+    por_prov: dict[tuple[int, str], set[str]] = {}
+    for c in (c for carga in cargas for c in carga.costos if c.categoria == "xiaomi"):
+        red = (_RED.search(c.grupo).group(1).upper() if _RED.search(c.grupo) else "")
+        modelo = _MEMORIA.sub("", _RED.sub("", c.grupo)).upper()
+        versiones.setdefault(modelo, set()).add(red)
+        por_prov.setdefault((c.proveedor, modelo), set()).add(red)
+    dudosos = {m for (_, m), redes in por_prov.items() if len(redes) > 1}
+    for carga in cargas:
+        for c in carga.costos:
+            if c.categoria != "xiaomi" or _RED.search(c.grupo):
+                continue
+            modelo = _MEMORIA.sub("", c.grupo).upper()
+            if versiones.get(modelo) != {"", "5G"} or modelo in dudosos:
+                continue
+            largo = len(_MEMORIA.sub("", c.grupo))
+            nuevo = c.grupo[:largo] + " 5G" + c.grupo[largo:]
+            c.clave = c.clave.replace(f"|{c.grupo.upper()}|", f"|{nuevo.upper()}|")
+            carga.avisos.append(Aviso(c.proveedor, f"no decía 5G; se comparó con {nuevo}, que es la única versión "
+                                      "que listan los demás", c.original, False))
+            c.grupo = nuevo
 
 
 def unir_cargas(cargas: list[Carga]) -> list[Carga]:

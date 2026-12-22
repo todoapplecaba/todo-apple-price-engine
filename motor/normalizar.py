@@ -528,7 +528,6 @@ def normalizar(r: Renglon) -> Resultado:
             nombre = re.sub(r"\bXIAOMI\s+X(\d)", r"XIAOMI POCO X\1", nombre)
             avisos.append("decía 'Xiaomi X..': se tomó como Poco X..")
         nombre = re.sub(r"\b(\d{1,2})\s?GB\s*\+\s*(\d+)\s?(GB|TB)\b", r"\1/\2\3", nombre)
-        nombre = re.sub(r"\s+\b5G\b", "", nombre)  # unos proveedores lo escriben y otros no
     nombre = re.sub(r"\bS/CARG\b", "(sin cargador)", nombre)
     nombre = re.sub(r"\bC/CARG\b", "(con cargador)", nombre)
     nombre = re.sub(r"\b(\d+)/(\d+)\b(?!\s?(GB|TB))", r"\1/\2GB", nombre)

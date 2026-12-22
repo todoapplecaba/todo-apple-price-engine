@@ -20,7 +20,7 @@ from pathlib import Path
 from .lectura import leer_lista
 from .normalizar import normalizar
 from .precios import (RAIZ, aplicar_carga, cargar_lista, cargar_reglas, comparar, guardar_estado, leer_estado,
-                      unir_cargas)
+                      unificar_5g, unir_cargas)
 from .salidas import html_minorista, lista_whatsapp, pdf_desde_html, planilla_costos, reporte
 
 
@@ -47,6 +47,7 @@ def procesar(fecha: date, listas: list[tuple[int, str]], datos: Path, reglas: di
             if res.producto and res.producto.categoria == "samsung" and res.producto.ram:
                 catalogo.append(res.producto)
     cargas = unir_cargas([cargar_lista(t, pid, fstr, reglas, catalogo) for pid, t in listas])
+    unificar_5g(cargas)
     estado = leer_estado(datos, antes_de=fstr)
     info = []
     for c in cargas:
