@@ -82,11 +82,12 @@ Se abre con doble clic en **Abrir listas.command**. La primera vez:
 - abre la página en el navegador.
 
 Las listas, el historial y las contraseñas quedan en `Documentos/Todo Apple Listas`, fuera del código.
+Cada vez que se procesa o se aprueba un día, la carpeta de datos se copia a
+`iCloud Drive/Todo Apple Listas - respaldo` (si iCloud Drive está activado). La copia nunca borra nada.
 La página solo se puede abrir desde esa Mac. Para cerrarla, se cierra la ventana de Terminal.
 
 La página no se publica en internet: corre solo en la Mac de Juan (decisión del 21/12).
 
 ## Próximas mejoras
 
-- Copia de respaldo de las listas pegadas y el historial fuera de la Mac.
 

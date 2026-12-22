@@ -7,6 +7,8 @@ Variables de entorno:
     USUARIOS   "juan:clave;fiamma:clave" (obligatoria)
     SECRET_KEY clave larga y aleatoria para las sesiones (obligatoria en el servidor)
     DATOS      carpeta donde se guardan listas, historial y salidas (por defecto ./datos)
+    RESPALDO   carpeta donde se copia DATOS después de cada cambio. Por defecto, en la Mac,
+               "iCloud Drive/Todo Apple Listas - respaldo" si iCloud Drive está activado.
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -31,7 +34,24 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.environ.get("HTTPS", "0") == "1",
                   PERMANENT_SESSION_LIFETIME=timedelta(days=14))
 DATOS = Path(os.environ.get("DATOS", RAIZ / "datos"))
+_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+RESPALDO = Path(os.environ["RESPALDO"]) if os.environ.get("RESPALDO") else (
+    _ICLOUD / "Todo Apple Listas - respaldo" if _ICLOUD.is_dir() else None)
 ARGENTINA = timezone(timedelta(hours=-3))
+
+
+def respaldar() -> bool:
+    """Copia listas pegadas, historial y salidas a la carpeta de respaldo (iCloud Drive).
+
+    No borra nada en el respaldo y nunca corta el trabajo si falla."""
+    if not RESPALDO or not DATOS.exists():
+        return False
+    try:
+        shutil.copytree(DATOS, RESPALDO / "datos", dirs_exist_ok=True)
+        return True
+    except OSError as e:
+        app.logger.warning("no se pudo copiar el respaldo: %s", e)
+        return False
 DESCARGAS_CON_APROBACION = ("Lista mayorista", "Lista minorista")
 
 
@@ -198,6 +218,7 @@ def procesar_dia():
     (carpeta / "cargado.json").write_text(json.dumps({"por": session["usuario"],
                                                      "cuando": datetime.now(ARGENTINA).isoformat(timespec="minutes")}),
                                           encoding="utf-8")
+    respaldar()
     return redirect(url_for("dia", fecha=fecha))
 
 
@@ -236,6 +257,7 @@ def aprobar(fecha):
     (carpeta / "aprobado.json").write_text(json.dumps({"por": session["usuario"],
                                                       "cuando": datetime.now(ARGENTINA).isoformat(timespec="minutes")}),
                                            encoding="utf-8")
+    respaldar()
     return redirect(url_for("dia", fecha=fecha))
 
 
@@ -264,4 +286,5 @@ def historial():
 
 
 if __name__ == "__main__":
+    respaldar()
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 8000)))

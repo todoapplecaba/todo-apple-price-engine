@@ -56,3 +56,15 @@ def test_sin_csrf_no_procesa(tmp_path, monkeypatch):
     c = _app(tmp_path, monkeypatch)
     c.post("/entrar", data={"usuario": "juan", "clave": "clave1"})
     assert c.post("/procesar", data={"fecha": "2026-12-21", "lista_2": "x"}).status_code == 400
+
+
+def test_respaldo_copia_los_datos(tmp_path, monkeypatch):
+    import web.app as w
+    datos = tmp_path / "datos"; (datos / "historial").mkdir(parents=True)
+    (datos / "historial" / "precios.json").write_text("{}")
+    monkeypatch.setattr(w, "DATOS", datos)
+    monkeypatch.setattr(w, "RESPALDO", tmp_path / "icloud")
+    assert w.respaldar()
+    assert (tmp_path / "icloud" / "datos" / "historial" / "precios.json").exists()
+    monkeypatch.setattr(w, "RESPALDO", None)
+    assert not w.respaldar()
