@@ -9,7 +9,7 @@ mkdir -p "$DATOS"
 
 if [ ! -d .venv ]; then
   echo "Preparando por única vez (tarda un minuto)..."
-  python3 -m venv .venv
+  /usr/bin/python3 -m venv .venv
   ./.venv/bin/pip install -q -r requirements.txt
 fi
 
