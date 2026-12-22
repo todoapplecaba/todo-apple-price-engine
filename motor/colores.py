@@ -72,9 +72,9 @@ def leer_colores(texto: str) -> tuple[list[str], list[str]]:
         return [], []
     t = re.sub(r"\d+\s?%\s?A?\+*", " ", texto)  # batería de los tester: "PINK 87% A"
     t = t.replace("+", " ")
-    separado = bool(re.search(r"[/·,]", t))
+    separado = bool(re.search(r"[/·•,]", t))
     if separado:
-        partes = [p for p in re.split(r"[/·,]", t)]
+        partes = [p for p in re.split(r"[/·•,]", t)]
         # "GREEN/AZULADO" o "VERDE/AZULADO" es un solo color
         partes = [p for p in partes if p.strip().upper() not in ("AZULADO",)]
     else:
