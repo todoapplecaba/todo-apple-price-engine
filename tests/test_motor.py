@@ -177,7 +177,7 @@ def test_gabriel():
     assert normalizar(por_precio[2380]).producto.nombre == 'MacBook Pro M6 14" 24GB/1TB'
     reloj = normalizar(por_precio[825]).producto
     assert (reloj.nombre, reloj.color) == ("Apple Watch Ultra 4 49mm", "Black")  # sin la malla, como Juan
-    assert normalizar(por_precio[1120]).pendiente  # Mac mini: pendiente
+    assert normalizar(por_precio[1120]).producto.nombre == "Mac Mini M6 16/512GB"  # formato de Juan
 
 
 def test_desde_10_unidades_va_solo_a_costo_por_cantidad():

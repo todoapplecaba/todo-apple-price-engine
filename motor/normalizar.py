@@ -233,8 +233,16 @@ def _mac(r: Renglon, t: str) -> Resultado:
     tam = re.search(r"\b(13|14|15|16)(?:[.,]\d)?\s?(?:\"|''|”|PULG)", tt)
     if not tam:
         tam = re.search(r"\b(13|14|15|16)(?:[.,]\d)?\b(?!\s?/)", tt.replace("MAC M", "MAC "))
-    if "MINI" in tt or "STUDIO" in tt or "IMAC" in tt or "STUDIO DISPLAY" in tt:
-        return Resultado(pendiente="Mac de escritorio: falta definir el formato")
+    if "IMAC" in tt or "STUDIO DISPLAY" in tt:
+        return Resultado(pendiente="iMac o monitor: falta definir el formato")
+    if re.search(r"\bMAC\s?(MINI|STUDIO)\b", tt):
+        # Formato de Juan (22/12): "Mac Mini M6 16/512GB", "Mac Studio M5 Max 36/512GB"
+        ram, alm = _ram_alm(re.sub(r"\b\d{1,2}\s?C(?:ORE)?\s?(CPU|GPU)\b|\b\d{1,2}\s?(CPU|GPU)\b", " ", tt))
+        if not chip or not ram or not alm:
+            return Resultado(pendiente="falta el chip, la RAM o el disco de la Mac")
+        tipo = "Mini" if re.search(r"\bMAC\s?MINI\b", tt) else "Studio"
+        chip_txt = f"M{chip.group(1)}" + (f" {chip.group(2).title()}" if chip.group(2) else "")
+        return Resultado(Producto("macbook", f"Mac {tipo} {chip_txt}", f"{ram}/{alm}"))
     ram, alm = _ram_alm(re.sub(r"\b1[3-6][.,]\d\b", " ", tt))
     if "NEO" in tt:
         modelo = "Neo"

@@ -18,7 +18,7 @@ CONOCIDOS = [
 
 # Traducciones y variantes de escritura que ya se usaron (documento de Juan, sección 2).
 ALIAS = {
-    "LAVANDA": "Lavender", "CAMUFLADO": "Camo", "GRIS": "Gray", "VIOLETA": "Violet", "ROJO": "Red",
+    "LAVANDA": "Lavender", "CAMUFLADO": "Camo", "GRIS": "Gray", "GRAPHITO": "Graphite", "PISTACHO": "Pistachio", "LIGHTBLUE": "Light Blue", "VIOLETA": "Violet", "ROJO": "Red",
     "DORADO": "Gold", "NEGRA": "Black", "BLANCA": "White", "LAVANDER": "Lavender", "GLACIAR": "Glacier", "STAR": "Star White", "MID": "Midnight",
     "MORADO": "Purple", "YELOW": "Yellow", "NARANJA": "Orange", "LILI PAD": "Lily Pad",
     "GREY": "Gray", "SPACE GREY": "Space Gray", "NEGRO": "Black", "BLANCO": "White",
@@ -27,7 +27,7 @@ ALIAS = {
 }
 
 # Colores que se asimilan a otro, pero hay que avisar.
-DUDOSOS = {"CHERRY": "Burgundy", "BRONZE": "Dark Bronze"}
+DUDOSOS = {"CHERRY": "Burgundy", "BRONZE": "Dark Bronze", "SPACE": "Space Black"}
 
 _ORDEN = sorted({c.upper(): c for c in CONOCIDOS}.items(), key=lambda kv: -len(kv[0]))
 _ALIAS_ORDEN = sorted(ALIAS.items(), key=lambda kv: -len(kv[0]))
