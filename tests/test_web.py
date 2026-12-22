@@ -68,3 +68,21 @@ def test_respaldo_copia_los_datos(tmp_path, monkeypatch):
     assert (tmp_path / "icloud" / "datos" / "historial" / "precios.json").exists()
     monkeypatch.setattr(w, "RESPALDO", None)
     assert not w.respaldar()
+
+
+def test_primera_vez_elige_contrasenas_en_la_pagina(tmp_path, monkeypatch):
+    import web.app as w
+    archivo = tmp_path / "usuarios.json"
+    monkeypatch.setattr(w, "ARCHIVO_USUARIOS", archivo)
+    monkeypatch.setattr(w, "USUARIOS", {})
+    c = w.app.test_client()
+    r = c.get("/")
+    assert r.status_code == 302 and "/primera-vez" in r.location
+    html = c.get("/primera-vez").get_data(as_text=True)
+    csrf = html.split('name="csrf" value="')[1].split('"')[0]
+    r = c.post("/primera-vez", data={"csrf": csrf, "juan_1": "abcd", "juan_2": "abce", "fiamma_1": "wxyz", "fiamma_2": "wxyz"})
+    assert "no son iguales" in r.get_data(as_text=True) and not archivo.exists()
+    r = c.post("/primera-vez", data={"csrf": csrf, "juan_1": "abcd", "juan_2": "abcd", "fiamma_1": "wxyz", "fiamma_2": "wxyz"})
+    assert r.status_code == 302 and archivo.exists() and "abcd" not in archivo.read_text()
+    r = c.post("/entrar", data={"usuario": "fiamma", "clave": "wxyz"})
+    assert r.status_code == 302 and r.location.endswith("/")

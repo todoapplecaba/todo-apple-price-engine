@@ -13,21 +13,14 @@ if [ ! -d .venv ]; then
   ./.venv/bin/pip install -q -r requirements.txt
 fi
 
-if [ ! -f "$USUARIOS_ARCHIVO" ]; then
-  echo ""
-  echo "Primera vez: elegí las contraseñas para entrar a la página."
-  read -r -s -p "Contraseña para juan: " CJ; echo
-  read -r -s -p "Contraseña para fiamma: " CF; echo
-  printf 'juan:%s;fiamma:%s' "$CJ" "$CF" > "$USUARIOS_ARCHIVO"
-  chmod 600 "$USUARIOS_ARCHIVO"
-fi
+# Las contraseñas se eligen en la página la primera vez (casilleros con puntitos).
 
 if [ ! -f "$DATOS/clave_sesion.txt" ]; then
   ./.venv/bin/python -c "import secrets;print(secrets.token_hex(32))" > "$DATOS/clave_sesion.txt"
   chmod 600 "$DATOS/clave_sesion.txt"
 fi
 
-export USUARIOS="$(cat "$USUARIOS_ARCHIVO")"
+export USUARIOS_ARCHIVO
 export SECRET_KEY="$(cat "$DATOS/clave_sesion.txt")"
 export DATOS="$DATOS/datos"
 export PORT=8765

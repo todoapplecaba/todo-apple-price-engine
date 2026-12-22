@@ -78,7 +78,7 @@ listas pegadas quedan guardadas tal cual en `datos/entradas/`.
 
 Se abre con doble clic en **Abrir listas.command**. La primera vez:
 - prepara todo,
-- pide las contraseñas de juan y fiamma,
+- la primera vez, la página pide elegir las contraseñas de juan y fiamma (con casilleros y repitiéndolas),
 - abre la página en el navegador.
 
 Las listas, el historial y las contraseñas quedan en `Documentos/Todo Apple Listas`, fuera del código.

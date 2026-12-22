@@ -4,7 +4,9 @@ Pegar las listas de cada proveedor, revisar pendientes, aprobar y descargar.
 Nada se envía solo: los archivos se descargan recién después de aprobar.
 
 Variables de entorno:
-    USUARIOS   "juan:clave;fiamma:clave" (obligatoria)
+    USUARIOS   "juan:clave;fiamma:clave"
+    USUARIOS_ARCHIVO  archivo con las contraseñas ya cifradas (en la Mac). Si no existe, la página
+               pide elegirlas la primera vez que se abre (solo desde la misma Mac).
     SECRET_KEY clave larga y aleatoria para las sesiones (obligatoria en el servidor)
     DATOS      carpeta donde se guardan listas, historial y salidas (por defecto ./datos)
     RESPALDO   carpeta donde se copia DATOS después de cada cambio. Por defecto, en la Mac,
@@ -64,7 +66,31 @@ def _usuarios() -> dict[str, str]:
     return salida
 
 
-USUARIOS = _usuarios()
+ARCHIVO_USUARIOS = Path(os.environ["USUARIOS_ARCHIVO"]) if os.environ.get("USUARIOS_ARCHIVO") else None
+NOMBRES = ("juan", "fiamma")
+
+
+def _leer_archivo_usuarios() -> dict[str, str]:
+    if ARCHIVO_USUARIOS and ARCHIVO_USUARIOS.exists():
+        try:
+            datos = json.loads(ARCHIVO_USUARIOS.read_text(encoding="utf-8"))
+            return {u: h for u, h in datos.items() if isinstance(h, str)}
+        except ValueError:
+            return {}
+    return {}
+
+
+USUARIOS = _usuarios() or _leer_archivo_usuarios()
+
+
+def _falta_configurar() -> bool:
+    return not USUARIOS and ARCHIVO_USUARIOS is not None
+
+
+@app.before_request
+def _primera_vez():
+    if _falta_configurar() and request.endpoint not in ("primera_vez", "static"):
+        return redirect(url_for("primera_vez"))
 
 
 def requiere_login(f):
@@ -176,6 +202,41 @@ def login():
 <form method="post"><label>Usuario</label><input name="usuario" autocomplete="username">
 <label>Contraseña</label><input name="clave" type="password" autocomplete="current-password"><br><br>
 <button>Entrar</button> <span class="error">{{ error }}</span></form></div>""", error=error)
+
+
+@app.route("/primera-vez", methods=["GET", "POST"])
+def primera_vez():
+    if not _falta_configurar():
+        return redirect(url_for("login"))
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        abort(403)  # las contraseñas se eligen solo desde la misma Mac
+    error = ""
+    if request.method == "POST":
+        _validar_csrf()
+        claves = {}
+        for u in NOMBRES:
+            c1, c2 = request.form.get(f"{u}_1", ""), request.form.get(f"{u}_2", "")
+            if len(c1) < 4:
+                error = f"La contraseña de {u.capitalize()} tiene que tener al menos 4 caracteres."
+                break
+            if c1 != c2:
+                error = f"Las dos contraseñas de {u.capitalize()} no son iguales."
+                break
+            claves[u] = generate_password_hash(c1, method="pbkdf2:sha256")
+        if not error:
+            ARCHIVO_USUARIOS.parent.mkdir(parents=True, exist_ok=True)
+            ARCHIVO_USUARIOS.write_text(json.dumps(claves), encoding="utf-8")
+            os.chmod(ARCHIVO_USUARIOS, 0o600)
+            USUARIOS.update(claves)
+            return redirect(url_for("login"))
+    return pagina("""<div class="card"><h2>Primera vez: elegir contraseñas</h2>
+<p class="ayuda">Esto se hace una sola vez. Cada uno elige la suya y la escribe dos veces.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% for u in nombres %}<h3>{{ u|capitalize }}</h3>
+<label>Contraseña</label><input name="{{ u }}_1" type="password" autocomplete="new-password">
+<label>Repetir contraseña</label><input name="{{ u }}_2" type="password" autocomplete="new-password">
+{% endfor %}<br><br><button>Guardar</button> <span class="error">{{ error }}</span></form></div>""",
+                  nombres=NOMBRES, error=error)
 
 
 @app.route("/salir")
