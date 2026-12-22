@@ -40,7 +40,7 @@ def _usuarios() -> dict[str, str]:
     for par in os.environ.get("USUARIOS", "").split(";"):
         if ":" in par:
             u, c = par.split(":", 1)
-            salida[u.strip().lower()] = generate_password_hash(c.strip())
+            salida[u.strip().lower()] = generate_password_hash(c.strip(), method="pbkdf2:sha256")  # el Python de macOS no trae scrypt
     return salida
 
 
