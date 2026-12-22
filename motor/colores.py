@@ -18,15 +18,15 @@ CONOCIDOS = [
 
 # Traducciones y variantes de escritura que ya se usaron (documento de Juan, sección 2).
 ALIAS = {
-    "LAVANDA": "Lavender", "LAVANDER": "Lavender", "GLACIAR": "Glacier", "STAR": "Star White", "MID": "Midnight",
+    "LAVANDA": "Lavender", "CAMUFLADO": "Camo", "LAVANDER": "Lavender", "GLACIAR": "Glacier", "STAR": "Star White", "MID": "Midnight",
     "MORADO": "Purple", "YELOW": "Yellow", "NARANJA": "Orange", "LILI PAD": "Lily Pad",
     "GREY": "Gray", "SPACE GREY": "Space Gray", "NEGRO": "Black", "BLANCO": "White",
     "VERDE": "Green", "AZUL": "Blue", "ROSA": "Pink", "SKY": "Sky Blue",
-    "SILVER BLUE": "Blue", "WHITE SILVER": "White",
+    "SILVER BLUE": "Blue", "SILVERBLUE": "Blue", "WHITESILVER": "White", "WHITE SILVER": "White", "WHITE SILVER": "White",
 }
 
 # Colores que se asimilan a otro, pero hay que avisar.
-DUDOSOS = {"CHERRY": "Burgundy"}
+DUDOSOS = {"CHERRY": "Burgundy", "BRONZE": "Dark Bronze"}
 
 _ORDEN = sorted({c.upper(): c for c in CONOCIDOS}.items(), key=lambda kv: -len(kv[0]))
 _ALIAS_ORDEN = sorted(ALIAS.items(), key=lambda kv: -len(kv[0]))
@@ -71,7 +71,8 @@ def leer_colores(texto: str) -> tuple[list[str], list[str]]:
         return [], []
     t = re.sub(r"\d+\s?%\s?A?\+*", " ", texto)  # batería de los tester: "PINK 87% A"
     t = t.replace("+", " ")
-    if re.search(r"[/·,]", t):
+    separado = bool(re.search(r"[/·,]", t))
+    if separado:
         partes = [p for p in re.split(r"[/·,]", t)]
         # "GREEN/AZULADO" o "VERDE/AZULADO" es un solo color
         partes = [p for p in partes if p.strip().upper() not in ("AZULADO",)]
@@ -81,6 +82,8 @@ def leer_colores(texto: str) -> tuple[list[str], list[str]]:
     for p in partes:
         if len(p.split()) > 1 and _canonico(p)[1]:
             subpartes = _partir_espacios(p)
+            if separado and any(_canonico(x)[1] for x in subpartes):
+                subpartes = [p]  # "Galactic Purple" entre separadores: un solo color, aunque no se conozca
         else:
             subpartes = [p]
         for sp in subpartes:

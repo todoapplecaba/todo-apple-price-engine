@@ -55,6 +55,7 @@ class Producto:
     familia: str = ""
     almacenamiento: str = ""
     ram: str | None = None
+    color: str = ""  # cuando el color sale de la descripción (color de caja del Apple Watch)
 
     @property
     def clave(self) -> str:
@@ -348,15 +349,75 @@ def _cargador(r: Renglon, t: str, seccion: str) -> Resultado:
     return Resultado(Producto("accesorios_apple", f"Cargador Apple {w.group(1)}W", "", tipo="cargador", avisos=aviso))
 
 
-def _watch(t: str) -> Resultado:
-    """Apple Watch: el código de modelo (MJEL4LS/A) identifica la combinación exacta de caja y malla.
-    Se compara por los 5 primeros caracteres, que no cambian según el país (LS/A, LL/A, W/A)."""
-    m = re.search(r"\b(M[A-Z0-9]{3}\d)[A-Z]{0,2}/A\b", t)
-    nombre = _titulo(_sin_marcas(re.sub(r"\([^)]*/A\)", " ", t)))
-    nombre = re.sub(r"\bSeries (\d+)", r"\1", nombre).replace(" - ", " ")
-    if m:
-        return Resultado(Producto("watch", f"{nombre} ({m.group(0)})", "", clave_extra=f"COD:{m.group(1)}"))
-    return Resultado(Producto("watch", nombre, "", avisos=["Apple Watch sin código de modelo: solo se compara con el mismo texto"]))
+RE_MALLA = re.compile(
+    r"\b((?:(?:NAVY BLUE|LIGHT BLUSH|BLACK|SAND|OLIVE|BLUE|PINK|WHITE|PURPLE|GREEN|STARLIGHT|MIDNIGHT|GREY|GRAY|"
+    r"CHARCOAL|DENIM|ORANGE|RED|INDIGO|TAN|TITANIUM)\s+){1,2})?(?:TRANSLUCENT\s+|TRANSL\s+)?"
+    r"(?:SPORT\s+BAND|SPORT\s+LOOP|OCEAN\s+BAND|TRAIL\s+LOOP|ALPINE\s+LOOP|MILANESE\s+LOOP|S/BAND|S/B|BAND|LOOP)\b")
+COLORES_CAJA = ["JET BLACK", "SPACE GRAY", "SPACE GREY", "SPACE BLACK", "DARK BRONZE", "LIGHT GOLD", "ROSE GOLD",
+                "MIDNIGHT", "STARLIGHT", "SILVER", "NATURAL", "SLATE", "GOLD", "PINK", "BLACK", "WHITE"]
+
+
+def _watch(r: Renglon, t: str) -> Resultado:
+    """Apple Watch: se agrupa por modelo, tamaño y color de caja, sin la malla (como la lista de Juan).
+    GPS + Cellular va aparte porque cuesta distinto."""
+    tt = re.sub(r"\([^)]*\)", " ", t.upper())
+    tt = re.sub(r"\b[A-Z0-9]{5}(?:LL|LW|LS|LZ|AM|CH|LE|ZP|LA)?/A\b", " ", tt)
+    tt = re.sub(r"\bSE\s?(\d)\s?(?:DA|ND|RA|RD|TH|TA)?\s?GEN\b", r"SE \1", tt)  # "SE 2da Gen", "SE 3 GEN"
+    m = (re.search(r"\bULTRA\s?(\d)\b", tt) or re.search(r"\bSE\s?(\d)\b", tt)
+         or re.search(r"\b(?:SERIES|SERIE|S)\s?(\d{1,2})\b", tt) or re.search(r"\bWATCH\s+(\d{1,2})\b", tt))
+    tam = re.search(r"\b(\d{2})\s?MM\b", tt)
+    if not m or not tam:
+        return Resultado(pendiente="Apple Watch: no se reconoce el modelo o el tamaño")
+    if "ULTRA" in m.group(0):
+        modelo = f"Ultra {m.group(1)}"
+    elif m.re.pattern.startswith("\\bSE"):
+        modelo = f"SE {m.group(1)}"
+    else:
+        modelo = f"Series {m.group(1)}"
+    cell = " GPS + Cellular" if re.search(r"CELL", tt) and not modelo.startswith("Ultra") else ""
+    variante = f"{tam.group(1)}mm{cell}"
+    color = ""
+    colores_txt = r.colores.upper()
+    if colores_txt.strip() and RE_MALLA.search(colores_txt):
+        # Ricky: "Titanium Milanese Loop" en el lugar del color: es la malla
+        tt += " " + colores_txt
+        colores_txt = ""
+    if not colores_txt.strip():
+        # El color de caja viene en la descripción: se saca la malla ("Navy Blue Sport Band") y queda la caja
+        malla = RE_MALLA.search(tt)
+        sin_malla = RE_MALLA.sub(" ", tt)
+        caja = (next((c for c in COLORES_CAJA if " " in c and re.search(rf"\b{c}\b", tt)), None)  # "JET BLACK"
+                or next((c for c in COLORES_CAJA if re.search(rf"\b{c}\b", sin_malla)), None))
+        if not caja and malla and malla.group(1) and not re.search(r"\bCASE\b", sin_malla):
+            # "MIDNIGHT SPORT BAND": caja y malla del mismo color; "BLACK LIGHT BLUSH SPORT BAND": caja Black
+            primera = malla.group(1).split()[0]
+            caja = primera if primera in COLORES_CAJA else None
+        color = caja.title().replace("Grey", "Gray") if caja else "Todos"
+    return Resultado(Producto("watch", f"Apple Watch {modelo}", variante, color=color))
+
+
+def _consola(r: Renglon, t: str) -> Resultado | None:
+    """Mismos nombres que la lista de Juan, para que se comparen los mismos productos entre proveedores."""
+    tt = re.sub(r"\(CFI-\d+\)|\bSLIM\b|\bCORE\b|\bSONY\b|PLAYSTATION\s?5?", lambda m: " PS5 " if "PLAYSTATION" in m.group(0) else " ", t)
+    tt = re.sub(r"\s+", " ", re.sub(r"\bPS5(\s+PS5)+\b", "PS5", tt)).strip()
+    colores = r.colores.upper()
+    if "JOYSTICK" in tt or "DUALSENSE" in tt:
+        if "GTA" in tt or "GTA" in colores:
+            color = "White" if "WHITE" in tt + colores else "Todos"
+            return Resultado(Producto("consolas", "Joystick DualSense PS5 GTA VI Limited Edition", "", tipo="joystick",
+                                      color=color))
+        return Resultado(Producto("consolas", "Joystick DualSense PS5", "", tipo="joystick"))
+    if "PS5" not in tt or re.search(r"CHARGING|VOLANTE|JUEGO GTA|GTA VI|WOLVERINE", tt):
+        return None
+    if "PRO" in tt and re.search(r"\b2\s?TB\b", tt):
+        return Resultado(Producto("consolas", "Sony PS5 Pro 2TB", ""))
+    if re.search(r"F[IÍ]SICA", tt) and re.search(r"\b1\s?TB\b", tt):
+        return Resultado(Producto("consolas", "Sony PS5 Física 1TB", ""))
+    if "DIGITAL" in tt and "825" in tt:
+        if re.search(r"ASTRO|GRAN TURISMO|CON JUEGO", tt):
+            return Resultado(Producto("consolas", "Sony PS5 Digital 825GB + juego (Gran Turismo 7 / Astro Bot)", ""))
+        return Resultado(Producto("consolas", "Sony PS5 Digital 825GB", ""))
+    return None
 
 
 def _categoria_generica(t: str, seccion: str) -> str | None:
@@ -426,7 +487,9 @@ def normalizar(r: Renglon) -> Resultado:
         pack = " (pack x4)" if re.search(r"X\s?4|PACK", t) else ""
         return Resultado(Producto("accesorios_apple", f"AirTag{pack}", "", tipo="airtag"))
     if "MAGIC MOUSE" in t:
-        return Resultado(Producto("accesorios_apple", _titulo(_sin_marcas(t)), "", tipo="magic_mouse"))
+        # Como la lista de Juan: "Magic Mouse USB-C" y el color aparte ("MAGIC MOUSE WHITE")
+        color = "" if r.colores.strip() else next((c.title() for c in ("WHITE", "BLACK") if re.search(rf"\b{c}\b", t)), "")
+        return Resultado(Producto("accesorios_apple", "Magic Mouse USB-C", "", tipo="magic_mouse", color=color))
     if "MAGIC KEYBOARD" in t:
         return Resultado(Producto("accesorios_apple", _titulo(_sin_marcas(t)), "", tipo="magic_keyboard"))
     d = r.descripcion.upper().strip()
@@ -436,7 +499,7 @@ def normalizar(r: Renglon) -> Resultado:
     if d.startswith("CARGADOR") or adaptador and not _es_equipo(t) or ("CARGADOR" in s and not _es_equipo(t)):
         return _cargador(r, t, s)
     if "WATCH" in t and "APPLE" in t or "APPLE WATCH" in s:
-        return _watch(t)
+        return _watch(r, t)
     if "IPAD" in t:
         return _ipad(r, t)
     if "MACBOOK" in t or re.search(r"\bMAC\b", t) or "MAC" in s:
@@ -451,9 +514,15 @@ def normalizar(r: Renglon) -> Resultado:
     cat = _categoria_generica(t, s)
     if not cat:
         return Resultado(pendiente="no se sabe en qué categoría va")
+    if cat == "consolas":
+        consola = _consola(r, t)
+        if consola:
+            return consola
     nombre = _sin_marcas(t)
     nombre = re.sub(r"\bS/CARG\b", "(sin cargador)", nombre)
     nombre = re.sub(r"\bC/CARG\b", "(con cargador)", nombre)
     nombre = re.sub(r"\b(\d+)/(\d+)\b(?!\s?(GB|TB))", r"\1/\2GB", nombre)
     tipo = "joystick" if "JOYSTICK" in t else ("cargador" if "CARGADOR" in t else "equipo")
+    if cat == "consolas" and "NINTENDO SWITCH 2" in nombre and "MARIO KART" in nombre:
+        return Resultado(Producto(cat, "Nintendo Switch 2 (Mario Kart)", ""))
     return Resultado(Producto(cat, _titulo(nombre), "", tipo=tipo))

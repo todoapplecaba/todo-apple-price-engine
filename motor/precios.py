@@ -93,7 +93,9 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
             continue
         for a in p.avisos:
             avisos.append(Aviso(proveedor, a, r.original, False))
-        colores, avisos_color = leer_colores(r.colores)
+        colores, avisos_color = ([p.color], []) if p.color else leer_colores(r.colores)
+        if colores == ["Todos"]:
+            colores = []
         for a in avisos_color:
             avisos.append(Aviso(proveedor, a, r.original, False))
         exento = p.tipo in prov["excepciones"]
@@ -118,6 +120,14 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
                                 " || ".join(c.original for c in lista), True))
             continue
         precios = sorted({c.publicado for c in lista})
+        if len(precios) > 1 and lista[0].categoria == "watch":
+            # Mismo reloj y color de caja con otra malla: se compara el más barato
+            barato = min(lista, key=lambda c: c.publicado)
+            avisos.append(Aviso(proveedor, f"{barato.grupo} {barato.variante} {color}: hay varias mallas a precios "
+                                f"distintos ({', '.join(map(str, precios))}); se tomó el más barato",
+                                " || ".join(c.original for c in lista), False))
+            finales.append(barato)
+            continue
         if len(precios) > 1:
             # Regla del 22/12 (Fiamma): si el precio cambia en el día, vale el último que pasaron.
             ultimo = lista[-1]

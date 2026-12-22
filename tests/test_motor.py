@@ -158,7 +158,7 @@ def test_di_electronics():
     assert cargadores[0].precio == 20 and cargadores[0].por_cantidad == {10: 19, 20: 18}
     mac = leer_lista(_texto("2026-12-22_7-di-electronics_02.txt"))[0]
     assert normalizar(mac[3]).producto.nombre == 'MacBook Air M5 13" 16/512GB' and leer_colores(mac[3].colores)[0] == ["Silver"]
-    assert normalizar(mac[1]).producto.clave == "WATCH|COD:MF1H4"
+    assert normalizar(mac[1]).producto.nombre == "Apple Watch Ultra 3 49mm"
     nuevos = leer_lista(_texto("2026-12-22_7-di-electronics_06.txt"))[0]
     pro_max = [r for r in nuevos if r.precio in (1430, 1650)]
     assert [normalizar(r).producto.nombre for r in pro_max] == ["iPhone 18 Pro Max 256GB", "iPhone 18 Pro Max 512GB"]
@@ -175,7 +175,8 @@ def test_gabriel():
     assert leer_colores(por_precio[750].colores)[0] == ["Blue", "Space Gray", "Starlight"]
     assert normalizar(por_precio[2670]).producto.nombre == 'MacBook Pro M6 14" 32GB/1TB (teclado español)'
     assert normalizar(por_precio[2380]).producto.nombre == 'MacBook Pro M6 14" 24GB/1TB'
-    assert normalizar(por_precio[825]).producto.clave == "WATCH|COD:MJAY4"
+    reloj = normalizar(por_precio[825]).producto
+    assert (reloj.nombre, reloj.color) == ("Apple Watch Ultra 4 49mm", "Black")  # sin la malla, como Juan
     assert normalizar(por_precio[1120]).pendiente  # Mac mini: pendiente
 
 
@@ -211,10 +212,22 @@ def test_kondor_22_12():
     filas = leer_lista(_texto("2026-12-22_3-kondor_01.txt"))[0]
     res = [(normalizar(r), r) for r in filas]
     nombres = {(n.producto.nombre, r.precio) for n, r in res if n.producto}
-    assert ("Apple Watch SE 3 40 mm", 275) in nombres
+    assert ("Apple Watch SE 3 40mm", 275) in nombres
     assert ('iPad Air M4 11" 256GB', 895) in nombres
     assert ("Samsung S26 Ultra 512GB", 1170) in nombres
     assert ("Sony PS5 Digital 825GB (astrobot + gran turismo)", 960) in nombres or any(p == 960 for _, p in nombres)
     assert any(n.ignorado and "5ta" in r.descripcion for n, r in res)  # iPad 5ta Gen afuera
     reloj = next(r for n, r in res if r.precio == 400)
     assert leer_colores(reloj.colores)[0] == ["Black", "Dark Bronze", "Light Gold"]
+
+
+def test_apple_watch_se_agrupa_por_caja_sin_malla():
+    cesar = {r.precio: normalizar(r).producto for r in leer_lista(_texto("2026-12-22_5-cesar-mieres_01.txt"))[0]
+             if "WATCH" in r.descripcion}
+    relojes = [normalizar(r).producto for r in leer_lista(_texto("2026-12-22_5-cesar-mieres_01.txt"))[0]
+               if "WATCH 12 46MM" in r.descripcion]
+    assert sorted(p.color for p in relojes) == ["Black", "Dark Bronze", "Light Gold", "Space Gray"]
+    assert {p.nombre for p in relojes} == {"Apple Watch Series 12 46mm"}
+    s10 = [normalizar(r).producto.color for r in leer_lista(_texto("2026-12-22_5-cesar-mieres_01.txt"))[0]
+           if "S10 46MM" in r.descripcion]
+    assert sorted(s10) == ["Black", "Rose Gold"]
