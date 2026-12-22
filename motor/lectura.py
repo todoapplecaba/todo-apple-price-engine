@@ -52,6 +52,9 @@ def limpiar_linea(linea: str) -> str:
     s = re.sub(r"\bX\s?(\d+)\s+\*\s?(\d{1,5})\s?\*(?![\w*])",
                lambda m: f"USD {m.group(2)}" if m.group(1) == "1" else f"USD {m.group(2)} x{m.group(1)}", s, flags=re.I)
     s = re.sub(r"(?<![\w*])\*\s?(\d{1,5})\s?\*(?![\w*])", r"USD \1", s)
+    # Formato Belgrano: "* - 5x u$ 145" (cantidad antes del precio) y "*Oferton*"
+    s = re.sub(r"\b(\d+)\s?x\s*(U\$S?|USD|\$)\s?(\d+)", lambda m: f"{m.group(2)} {m.group(3)}" + ("" if m.group(1) == "1" else f" X{m.group(1)}"), s, flags=re.I)
+    s = re.sub(r"\*?OFERT[OÓ]N\*?[!❗]*", "", s, flags=re.I)
     marca = ""
     sin_espacios = s.lstrip()
     if sin_espacios.startswith("*") and len(sin_espacios) > 1 and _es_emoji(sin_espacios.lstrip("* ")[0:1] or "a"):
@@ -153,7 +156,7 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
                 descripcion = re.sub(r"[\s\-·—:]+$", "", antes).strip()
             elif descripcion is None:
                 descripcion = ""
-            previo = antes.strip(" -•·—:") if i > 0 else ""
+            previo = antes.strip(" -•·—:()") if i > 0 else ""
             colores = _parentesis(despues) or previo  # "Glacier *USD 1370*": color antes del precio
             resto = re.sub(r"\([^)]*\)", " ", despues)
             if not colores and "|" in resto:
@@ -350,9 +353,96 @@ def _formato_bloques(texto: str) -> str | None:
     return "\n".join(salida)
 
 
+RE_PRECIO_U = re.compile(r"[-–]?\s*u\$\s?(\d{1,3}(?:\.\d{3})+|\d+)", re.I)
+
+
+def _formato_belgrano(texto: str) -> str | None:
+    """Formato Belgrano: títulos entre 🔹 o ‼, "CÓDIGO: PRODUCTO - u$ 785", debajo la ficha
+    ("8GB RAM, 256GB") y el color "( Indigo )"; relojes por tamaño ("*44mm . - u$ 280*") con
+    una malla por línea; cantidades "* - 5x u$ 145". Se reescribe como renglones con viñeta."""
+    if not re.search(r"u\$", texto) or not re.search(r"[🔹🔷‼]", texto):
+        return None
+    from .colores import leer_colores
+
+    def es_color(t: str) -> bool:
+        conocidos, desconocidos = leer_colores(t)
+        return bool(conocidos) and not desconocidos
+
+    filas: list[dict] = []
+    seccion, talla, precio_talla = "", "", None
+    for cruda in html.unescape(texto).replace("”", '"').replace("“", '"').splitlines():
+        es_titulo = bool(re.search(r"[🔹🔷‼]", cruda)) or bool(re.match(r"^\s*🔥\s*\*[^*]+\*\s*🔥\s*$", cruda))
+        if re.search(r"USDT|GARANT|PARA TODOS", cruda, re.I):
+            continue  # condiciones de pago y saludos
+        l = re.sub(r"\*?(?:ULT(?:IMAS?)?\.?\s?HORA|ULTIMAS?|OFERT[OÓ]NN*|OFERTA+|\d{1,2}\s?HS)\*?", " ", cruda, flags=re.I)
+        l = re.sub(r"\s+", " ", "".join(c for c in l if not _es_emoji(c) and c not in "‼❗*")).strip(" .:")
+        if not l or not re.search(r"\w", l):
+            continue
+        if es_titulo and not RE_PRECIO_U.search(l):
+            seccion = re.sub(r"\b(LISTADO|ACCESORIOS)\b|[:!]", " ", l, flags=re.I)
+            seccion = re.sub(r"\bSERIE\b", "SERIES", re.sub(r"\s+", " ", seccion)).strip(" .")
+            seccion = re.sub(r"^WATCH\b", "APPLE WATCH", seccion, flags=re.I)
+            seccion = re.sub(r"\b(\d+)G\b", r"\1GB", seccion)
+            talla, precio_talla = "", None
+            continue
+        m_talla = re.match(r"^(\d{2})\s?mm\b", l, re.I)
+        precio = RE_PRECIO_U.search(l)
+        if m_talla:
+            talla = f"{m_talla.group(1)}MM"
+            precio_talla = precio.group(1) if precio else None
+            continue
+        cant = re.match(r"^[-\s]*(\d+)\s?x\s?u\$\s?(\d+)", l, re.I)
+        if cant:
+            n, v = int(cant.group(1)), cant.group(2)
+            if n == 1 or not filas:
+                filas.append({"desc": seccion, "precio": v, "colores": "", "cant": {}})
+            else:
+                filas[-1]["cant"][n] = v
+            continue
+        reloj = "WATCH" in seccion.upper()
+        if precio:
+            antes = l[:precio.start()].strip(" -–.")
+            despues = l[precio.end():]
+            antes = re.sub(r"^[A-Z0-9]{5}(?:[A-Z]{2}/A)?:\s*", "", antes)  # "MHFF4: MACBOOK NEO..."
+            par = re.findall(r"\(([^)]*)\)", despues)
+            colores = " / ".join(re.sub(r"\s+-\s+", " / ", x.strip()) for x in par)
+            extra = " (Español)" if re.search(r"ESPA[ÑN]OL", despues, re.I) else ""
+            limpio = antes.strip("() ")
+            if es_color(limpio):
+                desc, colores = " ".join(x for x in (seccion, talla) if x), limpio
+            elif reloj:
+                desc = " ".join(x for x in (seccion, talla, antes) if x)
+            elif re.match(r"^\d+\s?[GT]", antes):
+                desc = f"{seccion} {re.sub(r'^(\d+)\s?G\b', r'\1GB', antes)}"
+            elif seccion.upper() == "SAMSUNG" and "SAMSUNG" not in antes.upper():
+                desc = f"SAMSUNG {antes}"  # "S25 ULTRA 12 + 256GB" bajo "LISTADO SAMSUNG"
+            else:
+                desc = antes
+            filas.append({"desc": desc + extra, "precio": precio.group(1), "colores": colores, "cant": {}})
+            continue
+        # Línea sin precio
+        par = re.search(r"\(([^)]*)\)", l)
+        limpio = par.group(1).strip() if par else l.strip("() ")  # "( Black - Glacier ) Pueden ser mix colors"
+        if reloj and precio_talla:
+            filas.append({"desc": f"{seccion} {talla} {l}", "precio": precio_talla, "colores": "", "cant": {}})
+        elif filas and not filas[-1]["colores"] and (es_color(re.sub(r"\s+-\s+", " / ", limpio))
+                                                     or (" - " in limpio and not re.search(r"\d", limpio))):
+            filas[-1]["colores"] = re.sub(r"\s+-\s+", " / ", limpio)  # colores, aunque alguno no se conozca
+        elif filas and re.search(r"\d+\s?GB|CPU|GPU", l, re.I):
+            filas[-1]["desc"] += " " + l  # ficha: "CHIP A18 PRO, 6 CPU, 5 GPU, 8GB RAM, 256GB"
+    salida = []
+    for f in filas:
+        colores = f["colores"]
+        if "MACBOOK" in f["desc"].upper():
+            colores = re.sub(r"^STAR$", "Starlight", colores.strip(), flags=re.I)  # en Mac, "Star" es Starlight
+        precio = f"USD {f['precio']}" + "".join(f" USD {v} x{n}" for n, v in sorted(f["cant"].items()))
+        salida.append(f"▪ {f['desc']} – {precio}" + (f" | {colores.replace(' / ', ' . ')}" if colores else ""))
+    return "\n".join(salida)
+
+
 def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
     """Devuelve (renglones con precio, líneas con producto que no se pudieron leer)."""
-    texto = _formato_bloques(texto) or texto
+    texto = _formato_belgrano(texto) or _formato_bloques(texto) or texto
     salida: list[Renglon] = []
     sin_leer: list[str] = []
     seccion = ""
@@ -405,7 +495,10 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             continue
         if item is None and not modelo and _precio(plano):
             antes_precio = re.split(r"US\$|U\$S?|USD|\$", plano, maxsplit=1, flags=re.I)[0]
-            if re.search(r"[A-Za-z]{2}", antes_precio):
+            from .colores import leer_colores
+            conocidos, desconocidos = leer_colores(re.sub(r"[()\-]", " ", antes_precio))
+            solo_color = bool(conocidos) and not desconocidos  # "( Purple ) - u$ 515" debajo del título
+            if re.search(r"[A-Za-z]{2}", antes_precio) and not (solo_color and seccion):
                 item = _Item(seccion, plano, cruda.strip())  # "IPHONE 17 256 NEW *USD 945*" sin viñeta
                 continue
             if seccion:

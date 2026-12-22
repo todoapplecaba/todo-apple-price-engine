@@ -183,3 +183,19 @@ def test_desde_10_unidades_va_solo_a_costo_por_cantidad():
     c20 = next(f for f in filas if f.grupo == "Cargador Apple 20W")
     assert c20.mejor == 20 and c20.donde == [7]  # el 17 por 10 unidades no entra
     assert c20.por_cantidad[10] == 17 and c20.por_cantidad[100] == 13.5
+
+
+def test_belgrano():
+    from motor.colores import leer_colores
+    texto = "\n".join(_texto(f"2026-12-22_1-belgrano_0{i}_{n}.txt") for i, n in
+                      [(1, "airpods"), (3, "neo"), (5, "macbook_air"), (7, "iphone"), (8, "ofertas")])
+    filas = leer_lista(texto)[0]
+    nombres = {(normalizar(r).producto.nombre, r.precio) for r in filas if normalizar(r).producto}
+    assert ("AirPods 5", 150) in nombres and ('MacBook Neo 13" 8/256GB (teclado español)', 825) in nombres
+    assert ("iPhone 18 Pro Max 1TB", 2080) in nombres and ('MacBook Air M5 15" 16/512GB', 1450) in nombres
+    star = next(r for r in filas if r.precio == 1225 and "Star" in r.colores)
+    assert leer_colores(star.colores)[0] == ["Starlight"]  # en Mac, "Star" es Starlight
+    oferta = [r for r in filas if r.precio == 1665]
+    assert any(r.por_cantidad == {5: 1655, 10: 1645} for r in oferta)
+    reloj = leer_lista(_texto("2026-12-22_1-belgrano_02_ipad_watch.txt"))[0]
+    assert sum(1 for r in reloj if r.precio == 280) == 3  # tres mallas bajo "44mm - u$ 280"

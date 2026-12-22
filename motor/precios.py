@@ -117,6 +117,11 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
                                 f"distintos ({', '.join(map(str, precios))}). Queda fuera hasta confirmar",
                                 " || ".join(c.original for c in lista), True))
             continue
+        # Mismo precio repetido (por ejemplo, un mensaje de ofertas por cantidad): se juntan las cantidades
+        cantidades = {}
+        for c in lista:
+            cantidades.update(c.por_cantidad)
+        lista[0].por_cantidad = cantidades
         finales.append(lista[0])
     return Carga(proveedor, fecha, es_lista_parcial(texto, renglones), finales, avisos, ignorados)
 

@@ -103,6 +103,9 @@ def _ram_alm(texto: str) -> tuple[str | None, str | None]:
     if m:
         unidad = m.group(3) or ("TB" if m.group(2) in ("1", "2") else "GB")
         return m.group(1), f"{m.group(2)}{unidad}"
+    m = re.search(r"\b(\d{1,2})\s?GB\s?RAM\b.*?\b(\d+)\s?(GB|TB)\b", texto)  # "16GB RAM, 1TB"
+    if m:
+        return m.group(1), f"{m.group(2)}{m.group(3)}"
     m = re.search(r"\b(4|6|8|12|16|18|24|32|36|48|64|96|128)\s?(?:GB)?\s*(?:\+\s*)?(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB", "12 + 512GB"
     if m:
         return m.group(1), f"{m.group(2)}{m.group(3)}"
