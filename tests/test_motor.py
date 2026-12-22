@@ -158,3 +158,17 @@ def test_di_electronics():
     pro_max = [r for r in nuevos if r.precio in (1430, 1650)]
     assert [normalizar(r).producto.nombre for r in pro_max] == ["iPhone 18 Pro Max 256GB", "iPhone 18 Pro Max 512GB"]
     assert leer_colores(pro_max[1].colores)[0] == ["Burgundy", "Silver"]
+
+
+def test_gabriel():
+    from motor.colores import leer_colores
+    filas = leer_lista(_texto("2026-12-22_4-gabriel_01.txt"))[0]
+    por_precio = {r.precio: r for r in filas}
+    assert normalizar(por_precio[175]).producto.nombre == "AirPods 5 (estuche inalámbrico)"
+    assert por_precio[930].por_cantidad == {5: 920, 10: 910}
+    assert normalizar(por_precio[750]).producto.nombre == 'iPad Air M4 11" 128GB'
+    assert leer_colores(por_precio[750].colores)[0] == ["Blue", "Space Gray", "Starlight"]
+    assert normalizar(por_precio[2670]).producto.nombre == 'MacBook Pro M6 14" 32GB/1TB (teclado español)'
+    assert normalizar(por_precio[2380]).producto.nombre == 'MacBook Pro M6 14" 24GB/1TB'
+    assert normalizar(por_precio[825]).producto.clave == "WATCH|COD:MJAY4"
+    assert normalizar(por_precio[1120]).pendiente  # Mac mini: pendiente

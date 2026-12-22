@@ -297,7 +297,7 @@ def _airpods(r: Renglon, t: str) -> Resultado:
         if not m:
             return Resultado(pendiente="no se reconoce el modelo de AirPods")
         nombre = f"AirPods {m.group(1)}"
-        if "WIRELESS" in t:
+        if "WIRELESS" in t or re.search(r"CARGA\s?IN(AL|\.|\b)", t):
             nombre += " (estuche inalámbrico)"
     return Resultado(Producto("airpods", nombre, ""))
 
