@@ -87,6 +87,16 @@ solo tiene que entregar esos mismos mensajes: el motor no cambia.
 - Si un mensaje repite productos que ese proveedor ya mandó hoy y omite otros, se pregunta si es la lista
   completa (lo que falta sale) o una actualización (se suma).
 
+### Traer de WhatsApp en la Mac
+
+`motor/whatsapp_mac.py` lee, solo en modo lectura, la copia de los mensajes que guarda la aplicación WhatsApp
+(la de la App Store, vinculada al teléfono de Juan). Trae los mensajes recibidos en los chats elegidos
+(`datos/whatsapp_chats.json`) y los pasa por la misma bandeja. No envía nada ni guarda datos de otros chats.
+
+- WhatsApp tiene que estar abierto para que la copia esté al día; la pantalla muestra hasta qué hora llega.
+- No lee fotos: avisa si algún proveedor mandó.
+- No es una vía oficial. Si WhatsApp cambia el archivo, la página lo avisa y se sigue pegando a mano.
+
 ### En la Mac de Juan (cómo se usa hoy)
 
 Se abre con doble clic en **Abrir listas.command**. La primera vez:

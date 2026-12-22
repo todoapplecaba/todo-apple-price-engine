@@ -20,6 +20,7 @@ import os
 import re
 import secrets
 import shutil
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -28,7 +29,8 @@ from flask import Flask, abort, redirect, render_template_string, request, send_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from motor.__main__ import aplicar_completas, mensajes_del_dia, procesar
-from motor.bandeja import clave_contacto, guardar_contactos, leer_contactos, separar, sugerir
+from motor import whatsapp_mac
+from motor.bandeja import Mensaje, clave_contacto, guardar_contactos, leer_contactos, separar, sugerir
 from motor.lectura import leer_lista
 from motor.precios import RAIZ, cargar_lista, cargar_reglas
 
@@ -259,7 +261,12 @@ def salir():
 def inicio():
     hoy = datetime.now(ARGENTINA).date().isoformat()
     proveedores = cargar_reglas()["proveedores"]
-    return pagina("""<div class="card"><h2>Cargar las listas del día</h2>
+    return pagina("""{% if whatsapp %}<div class="card"><h2>Traer de WhatsApp</h2>
+<p class="ayuda">Trae los mensajes que mandaron ese día los chats elegidos. Solo lee: no envía nada. Antes de cargar los ves y confirmás.</p>
+<form method="post" action="{{ url_for('whatsapp_traer') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="fw">Fecha</label><input id="fw" type="date" name="fecha" value="{{ hoy }}"> <button>Traer mensajes</button>
+<a class="boton gris" href="{{ url_for('whatsapp_chats') }}">Elegir chats ({{ elegidos }})</a></form></div>{% endif %}
+<div class="card"><h2>{% if whatsapp %}O pegar los mensajes{% else %}Cargar las listas del día{% endif %}</h2>
 <p class="ayuda">Copiá los mensajes de los proveedores en WhatsApp y pegalos todos juntos acá, uno abajo del otro. En el paso siguiente ves de quién es cada uno.
 Si ya cargaste ese día, pegá solo los mensajes nuevos: se suman a los anteriores. Si un proveedor no mandó lista, quedan sus últimos precios. Nada se envía: después revisás y aprobás.</p>
 <form method="post" action="{{ url_for('repartir') }}">
@@ -274,7 +281,85 @@ Si ya cargaste ese día, pegá solo los mensajes nuevos: se suman a los anterior
 <label>Fecha</label><input type="date" name="fecha" value="{{ hoy }}">
 {% for p in proveedores %}<label>{{ p.id }}. {{ p.nombre }}{% if p.descuento %} <span class="ayuda">(descuento USD {{ p.descuento }})</span>{% endif %}</label>
 <textarea name="lista_{{ p.id }}" placeholder="Pegá acá la lista de {{ p.nombre }}"></textarea>{% endfor %}
-<br><br><button>Procesar</button></form></details>""", hoy=hoy, proveedores=proveedores)
+<br><br><button>Procesar</button></form></details>""", hoy=hoy, proveedores=proveedores,
+                  whatsapp=whatsapp_mac.disponible() and _es_esta_mac(), elegidos=len(whatsapp_mac.leer_elegidos(DATOS)))
+
+
+def _es_esta_mac() -> bool:
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
+def _solo_esta_mac() -> None:
+    if not _es_esta_mac():
+        abort(403)  # los nombres de los chats se ven solo en la misma Mac
+
+
+def _error_whatsapp(texto: str) -> str:
+    return pagina('<div class="card"><h2>No pude leer WhatsApp</h2><p class="error">{{ texto }}</p>'
+                  '<a class="boton gris" href="{{ url_for(\'inicio\') }}">Volver</a></div>', texto=texto)
+
+
+@app.route("/whatsapp", methods=["GET", "POST"])
+@requiere_login
+def whatsapp_chats():
+    _solo_esta_mac()
+    elegidos = whatsapp_mac.leer_elegidos(DATOS)
+    try:
+        chats = whatsapp_mac.chats(incluir=tuple(elegidos))
+    except whatsapp_mac.NoSePuedeLeer as e:
+        return _error_whatsapp(str(e))
+    proveedores = cargar_reglas()["proveedores"]
+    if request.method == "POST":
+        _validar_csrf()
+        validos = {str(p["id"]) for p in proveedores}
+        marcados = dict(zip(request.form.getlist("chat"), request.form.getlist("proveedor")))
+        # Un chat elegido que hoy no aparece en la pantalla se conserva.
+        nuevos = {**{k: v for k, v in elegidos.items() if k not in marcados},
+                  **{k: int(v) for k, v in marcados.items() if v in validos}}
+        whatsapp_mac.guardar_elegidos(DATOS, nuevos)
+        respaldar()
+        return redirect(url_for("inicio"))
+    chats.sort(key=lambda c: c.id not in elegidos)
+    return pagina("""<div class="card"><h2>¿Qué chat es de cada proveedor?</h2>
+<p class="ayuda">Elegí el proveedor solo en los chats que mandan listas y dejá los demás como están. Un proveedor puede tener varios chats.
+Primero aparecen los que mandaron mensajes largos en los últimos 14 días, que es donde suelen venir las listas. El programa guarda solo los chats que elijas.</p></div>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="card"><table>
+{% for c in chats %}<tr><td><b>{{ c.nombre }}</b><br><span class="ayuda">{{ c.tipo }} · último mensaje {{ c.ultimo.strftime('%d/%m %H:%M') }}{% if c.largos == 1 %} · 1 mensaje largo{% elif c.largos %} · {{ c.largos }} mensajes largos{% endif %}</span></td>
+<td><input type="hidden" name="chat" value="{{ c.id }}"><select name="proveedor" aria-label="Proveedor de {{ c.nombre }}"><option value="">No traer</option>
+{% for p in proveedores %}<option value="{{ p.id }}" {% if elegidos.get(c.id) == p.id %}selected{% endif %}>{{ p.id }}. {{ p.nombre }}</option>{% endfor %}</select></td></tr>
+{% else %}<tr><td>Todavía no hay chats con mensajes recientes. Puede que WhatsApp los esté cargando.</td></tr>{% endfor %}</table></div>
+<button>Guardar</button> <a class="boton gris" href="{{ url_for('inicio') }}">Volver</a></form>""",
+                  chats=chats, elegidos=elegidos, proveedores=proveedores)
+
+
+@app.route("/whatsapp/traer", methods=["POST"])
+@requiere_login
+def whatsapp_traer():
+    _solo_esta_mac()
+    _validar_csrf()
+    fecha = _fecha_ok(request.form.get("fecha", ""))
+    elegidos = whatsapp_mac.leer_elegidos(DATOS)
+    if not elegidos:
+        return redirect(url_for("whatsapp_chats"))
+    try:
+        mensajes, fotos = whatsapp_mac.mensajes(elegidos, datetime.fromisoformat(fecha).date())
+        al_dia = whatsapp_mac.ultimo_recibido()
+    except whatsapp_mac.NoSePuedeLeer as e:
+        return _error_whatsapp(str(e))
+    nombres = {p["id"]: p["nombre"] for p in cargar_reglas()["proveedores"]}
+    con_mensajes = {m.proveedor for m in mensajes}
+    nota = f"WhatsApp en esta Mac está al día hasta el {al_dia.strftime('%d/%m a las %H:%M')}. " if al_dia else ""
+    faltan = [n for pid, n in nombres.items() if pid not in con_mensajes]
+    if faltan:
+        nota += "Sin mensajes ese día: " + ", ".join(faltan) + ". "
+    if fotos:
+        nota += "Mandaron fotos o videos sin texto, que no puedo leer: " + ", ".join(f"{n} ({c})" for n, c in fotos.items()) + "."
+    if not mensajes:
+        return pagina('<div class="card"><h2>No hay mensajes de texto para traer</h2><p>{{ nota }}</p>'
+                      '<a class="boton gris" href="{{ url_for(\'inicio\') }}">Volver</a></div>', nota=nota)
+    grupos = _grupos(mensajes, fecha)
+    _marcar_reenvios(grupos, fecha)
+    return _pantalla_repartir(mensajes, fecha, grupos, nota=nota)
 
 
 def _aviso_vacio() -> str:
@@ -282,20 +367,25 @@ def _aviso_vacio() -> str:
                   '<a class="boton gris" href="{{ url_for(\'inicio\') }}">Volver</a></div>')
 
 
-def _grupos(pegado: str, fecha: str) -> list[dict]:
-    """Los mensajes pegados, juntos por contacto. Los que no traen contacto van de a uno."""
+def _grupos(mensajes: list[Mensaje], fecha: str) -> list[dict]:
+    """Los mensajes juntos por contacto. Los que no traen contacto van de a uno."""
     proveedores = cargar_reglas()["proveedores"]
     contactos = leer_contactos(DATOS)
     grupos: dict[str, dict] = {}
-    for i, m in enumerate(separar(pegado, fecha)):
+    cargados = {(pid, t.strip()): d.get("hora", "") for pid, t, d in mensajes_del_dia(DATOS / "entradas" / fecha)}
+    for i, m in enumerate(mensajes):
         clave = clave_contacto(m.contacto) or f"sin contacto {i}"
+        elegido = m.proveedor or (contactos.get(clave) if m.contacto else None)
+        if m.proveedor:
+            clave = f"{m.proveedor} {clave}"
         g = grupos.setdefault(clave, {"n": len(grupos), "contacto": m.contacto, "mensajes": [],
-                                      "elegido": contactos.get(clave) if m.contacto else None,
+                                      "elegido": elegido, "de_whatsapp": bool(m.proveedor),
                                       "sugerido": sugerir(m.contacto, proveedores)})
         renglones, sin_leer = leer_lista(m.texto)
         otro_dia = bool(m.fecha) and m.fecha != fecha
-        g["mensajes"].append({"i": i, "texto": m.texto, "hora": m.hora, "fecha": m.fecha, "precios": len(renglones),
-                              "otro_dia": otro_dia, "cargar": bool(renglones or sin_leer) and not otro_dia, "completa": None, "omite": []})
+        ya = (elegido, m.texto) in cargados and (not m.hora or cargados[elegido, m.texto] >= m.hora)
+        g["mensajes"].append({"i": i, "ya": ya, "texto": m.texto, "hora": m.hora, "fecha": m.fecha, "precios": len(renglones),
+                              "otro_dia": otro_dia, "cargar": bool(renglones or sin_leer) and not otro_dia and not ya, "completa": None, "omite": []})
     return list(grupos.values())
 
 
@@ -323,14 +413,23 @@ def _marcar_reenvios(grupos: list[dict], fecha: str) -> None:
         previos.setdefault(pid, []).append((hora, m["texto"], bool(m["omite"] and m["completa"])))
 
 
-def _pantalla_repartir(pegado: str, fecha: str, grupos: list[dict], error: str = "") -> str:
+def _mensajes_del_formulario(fecha: str) -> list[Mensaje]:
+    if "mensajes" not in request.form:
+        return separar(_saltos(request.form.get("pegado", "")), fecha)
+    try:
+        return [Mensaje(**m) for m in json.loads(request.form["mensajes"])]
+    except (TypeError, ValueError):
+        abort(400)
+
+
+def _pantalla_repartir(mensajes: list[Mensaje], fecha: str, grupos: list[dict], error: str = "", nota: str = "") -> str:
     proveedores = cargar_reglas()["proveedores"]
     return pagina("""<div class="card"><h2>¿De quién es cada mensaje?</h2>
 <p class="ayuda">Listas del {{ fecha[8:] }}/{{ fecha[5:7] }}/{{ fecha[:4] }}. Lo que elijas para cada contacto queda guardado para la próxima. Destildá lo que no quieras cargar.</p>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}</div>
+{% if nota %}<p class="ayuda">{{ nota }}</p>{% endif %}{% if error %}<p class="error">{{ error }}</p>{% endif %}</div>
 <form method="post" action="{{ url_for('cargar') }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="fecha" value="{{ fecha }}">
-<textarea name="pegado" hidden>{{ "\n" ~ pegado }}</textarea>
+<input type="hidden" name="mensajes" value="{{ guardados }}">
 {% for g in grupos %}<div class="card"><label for="g{{ g.n }}">{{ g.contacto or 'Mensaje sin nombre de contacto' }}</label>
 <select id="g{{ g.n }}" name="prov_{{ g.n }}"><option value="">Elegí el proveedor</option>
 {% for p in proveedores %}<option value="{{ p.id }}" {% if g.elegido == p.id %}selected{% endif %}>{{ p.id }}. {{ p.nombre }}</option>{% endfor %}
@@ -338,14 +437,15 @@ def _pantalla_repartir(pegado: str, fecha: str, grupos: list[dict], error: str =
 {% if g.elegido is none and g.sugerido %}<span class="ayuda">¿Es {{ nombres[g.sugerido] }}?</span>{% endif %}
 {% for m in g.mensajes %}<div class="mensaje"><label class="tilde"><input type="checkbox" name="msj_{{ m.i }}" value="1" {% if m.cargar %}checked{% endif %}>
 {% if m.hora %}{{ m.hora[:5] }} · {% endif %}{% if m.precios == 1 %}1 precio{% elif m.precios %}{{ m.precios }} precios{% else %}sin precios{% endif %}
-{% if m.otro_dia %}<span class="borrador">· es del {{ m.fecha[8:] }}/{{ m.fecha[5:7] }}</span>{% endif %}</label>
+{% if m.ya %}· ya cargado{% endif %}{% if m.otro_dia %}<span class="borrador">· es del {{ m.fecha[8:] }}/{{ m.fecha[5:7] }}</span>{% endif %}</label>
 <details><summary class="ayuda">{{ m.texto[:90]|replace('\n', ' ') }}{% if m.texto|length > 90 %}…{% endif %}</summary><pre>{{ m.texto }}</pre></details>
 {% if m.omite %}<p class="error">Repite productos que ya mandó hoy, pero {% if m.omite|length == 1 %}falta 1{% else %}faltan {{ m.omite|length }}{% endif %}. ¿Qué es?</p>
 <details><summary class="ayuda">Ver lo que falta</summary><p class="ayuda">{{ m.omite|join(', ') }}</p></details>
 <label class="tilde"><input type="radio" name="comp_{{ m.i }}" value="1" {% if m.completa %}checked{% endif %}> Su lista completa: lo que falta ya no está</label>
 <label class="tilde"><input type="radio" name="comp_{{ m.i }}" value="0" {% if m.completa is false %}checked{% endif %}> Una actualización: se suma a lo anterior</label>{% endif %}</div>{% endfor %}</div>{% endfor %}
 <button>Procesar</button> <a class="boton gris" href="{{ url_for('inicio') }}">Volver</a></form>""",
-                  fecha=fecha, pegado=pegado, grupos=grupos, error=error, proveedores=proveedores,
+                  fecha=fecha, grupos=grupos, error=error, nota=nota,
+                  guardados=json.dumps([asdict(m) for m in mensajes], ensure_ascii=False), proveedores=proveedores,
                   nombres={p["id"]: p["nombre"] for p in proveedores})
 
 
@@ -354,12 +454,12 @@ def _pantalla_repartir(pegado: str, fecha: str, grupos: list[dict], error: str =
 def repartir():
     _validar_csrf()
     fecha = _fecha_ok(request.form.get("fecha", ""))
-    pegado = _saltos(request.form.get("pegado", ""))
-    grupos = _grupos(pegado, fecha)
+    mensajes = _mensajes_del_formulario(fecha)
+    grupos = _grupos(mensajes, fecha)
     if not grupos:
         return _aviso_vacio()
     _marcar_reenvios(grupos, fecha)
-    return _pantalla_repartir(pegado, fecha, grupos)
+    return _pantalla_repartir(mensajes, fecha, grupos)
 
 
 @app.route("/cargar", methods=["POST"])
@@ -367,8 +467,8 @@ def repartir():
 def cargar():
     _validar_csrf()
     fecha = _fecha_ok(request.form.get("fecha", ""))
-    pegado = _saltos(request.form.get("pegado", ""))
-    grupos = _grupos(pegado, fecha)
+    mensajes = _mensajes_del_formulario(fecha)
+    grupos = _grupos(mensajes, fecha)
     if not grupos:
         return _aviso_vacio()
     validos = {str(p["id"]) for p in cargar_reglas()["proveedores"]} | {"0"}
@@ -382,19 +482,20 @@ def cargar():
         marcados = [m for m in g["mensajes"] if m["cargar"]]
         if g["elegido"] is None and marcados:
             faltan.append(g["contacto"] or "un mensaje sin nombre")
-        if g["elegido"] is not None and g["contacto"]:
+        if g["elegido"] is not None and g["contacto"] and not g["de_whatsapp"]:
             contactos[g["contacto"]] = g["elegido"]
         if g["elegido"]:
             elegidos += [(m["i"], g["elegido"], m) for m in marcados]
     respondidos = {m["i"] for g in grupos for m in g["mensajes"] if m["completa"] is not None}
     _marcar_reenvios(grupos, fecha)
     if faltan:
-        return _pantalla_repartir(pegado, fecha, grupos, "Falta elegir el proveedor de: " + ", ".join(faltan) + ".")
+        return _pantalla_repartir(mensajes, fecha, grupos, "Falta elegir el proveedor de: " + ", ".join(faltan) + ".")
     if not elegidos:
-        return _pantalla_repartir(pegado, fecha, grupos, "No quedó ningún mensaje de un proveedor para cargar.")
+        return _pantalla_repartir(mensajes, fecha, grupos, "No hay mensajes nuevos de proveedores tildados para cargar.")
     if any(m["omite"] and m["i"] not in respondidos for _, _, m in elegidos):
-        return _pantalla_repartir(pegado, fecha, grupos, "Hay mensajes que repiten productos de hoy: decí qué es cada uno.")
-    guardar_contactos(DATOS, contactos)
+        return _pantalla_repartir(mensajes, fecha, grupos, "Hay mensajes que repiten productos de hoy: decí qué es cada uno.")
+    if contactos:
+        guardar_contactos(DATOS, contactos)
     elegidos.sort(key=lambda x: x[0])
     # La hora ordena los mensajes dentro del día; la de otro día no sirve para eso.
     detalles = {(pid, m["texto"]): {"hora": "" if m["otro_dia"] else m["hora"], "completa": bool(m["omite"] and m["completa"])}

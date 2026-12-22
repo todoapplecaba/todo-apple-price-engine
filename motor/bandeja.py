@@ -37,6 +37,7 @@ class Mensaje:
     contacto: str = ""  # vacío si WhatsApp no lo incluyó
     fecha: str = ""     # AAAA-MM-DD
     hora: str = ""      # HH:MM:SS
+    proveedor: int = 0  # si la entrada ya sabe de quién es (chats elegidos de WhatsApp)
 
 
 def _limpio(s: str) -> str:
