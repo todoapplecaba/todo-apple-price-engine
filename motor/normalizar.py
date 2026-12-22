@@ -387,8 +387,8 @@ def normalizar(r: Renglon) -> Resultado:
         res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != minimo],
                                  r.precio, r.colores, r.por_cantidad, r.original))
         if res.producto:
-            # Un precio por 10 o más no es comparable con el precio por unidad de los demás.
-            return Resultado(pendiente=f"se vende desde {minimo.split()[1]} unidades: no se compara con el precio por unidad")
+            # Un precio por 10 o más no es comparable con el precio por unidad: va solo a "costo por cantidad".
+            res.producto.avisos.append(f"se vende desde {minimo.split()[1]} unidades: va solo a costo por cantidad, no se compara")
         return res
     if "A PEDIDO" in t:
         res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != "A PEDIDO"],

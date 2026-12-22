@@ -135,7 +135,7 @@ def test_ip_ricky():
     assert leer_colores(iphones[4].colores)[0] == ["Black", "Glacier"]
     cargadores = leer_lista(_texto("2026-12-22_8-ip-ricky_04_cargadores.txt"))[0]
     assert len(cargadores) == 4 and cargadores[0].precio == 17 and cargadores[0].por_cantidad[100] == 13.5
-    assert "desde 10" in normalizar(cargadores[0]).pendiente
+    assert any("desde 10" in a for a in normalizar(cargadores[0]).producto.avisos)
     macs = leer_lista(_texto("2026-12-22_8-ip-ricky_07_macbook.txt"))[0]
     air = normalizar(macs[5]).producto
     assert macs[5].precio == 1245 and air.variante == "16/512GB"
@@ -172,3 +172,14 @@ def test_gabriel():
     assert normalizar(por_precio[2380]).producto.nombre == 'MacBook Pro M6 14" 24GB/1TB'
     assert normalizar(por_precio[825]).producto.clave == "WATCH|COD:MJAY4"
     assert normalizar(por_precio[1120]).pendiente  # Mac mini: pendiente
+
+
+def test_desde_10_unidades_va_solo_a_costo_por_cantidad():
+    from motor.precios import cargar_lista, comparar
+    reglas = cargar_reglas()
+    ricky = cargar_lista(_texto("2026-12-22_8-ip-ricky_04_cargadores.txt"), 8, "2026-12-22", reglas)
+    di = cargar_lista(_texto("2026-12-22_7-di-electronics_01.txt"), 7, "2026-12-22", reglas)
+    filas, _ = comparar({8: ricky.costos, 7: di.costos}, reglas)
+    c20 = next(f for f in filas if f.grupo == "Cargador Apple 20W")
+    assert c20.mejor == 20 and c20.donde == [7]  # el 17 por 10 unidades no entra
+    assert c20.por_cantidad[10] == 17 and c20.por_cantidad[100] == 13.5

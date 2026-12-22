@@ -39,6 +39,7 @@ class Costo:
     por_cantidad: dict = field(default_factory=dict)
     fecha: str = ""
     original: str = ""
+    solo_cantidad: int = 0  # se vende desde N unidades: va solo a "costo por cantidad", no se compara
 
 
 @dataclass
@@ -98,9 +99,12 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
         exento = p.tipo in prov["excepciones"]
         descuento = 0 if exento else prov["descuento"]
         cantidad = {n: v - descuento for n, v in r.por_cantidad.items()}
+        minimo = next((int(a.split()[1]) for a in r.atributos if a.startswith("MINIMO ")), 0)
+        if minimo:
+            cantidad = {minimo: r.precio - descuento, **cantidad}
         for color in colores or ["Todos"]:
             costos.append(Costo(p.clave, p.categoria, p.grupo, p.variante, p.tipo, color, proveedor,
-                                r.precio, descuento, r.precio - descuento, cantidad, fecha, r.original))
+                                r.precio, descuento, r.precio - descuento, cantidad, fecha, r.original, minimo))
     # Mismo producto y color con dos precios distintos en la misma lista: no se adivina.
     vistos: dict[tuple[str, str], list[Costo]] = {}
     for c in costos:
@@ -146,9 +150,13 @@ def comparar(estado: dict[int, list[Costo]], reglas: dict, excluir: set[tuple[in
     """estado: proveedor -> sus costos vigentes. Devuelve filas de venta y avisos de precios dudosos."""
     excluir = excluir or set()
     por_clave: dict[tuple[str, str], list[Costo]] = {}
+    solo_cantidad: dict[tuple[str, str], dict] = {}
     for pid, costos in estado.items():
         for c in costos:
             if (pid, c.clave, c.color) in excluir:
+                continue
+            if c.solo_cantidad:
+                solo_cantidad.setdefault((c.clave, c.color), {}).update(c.por_cantidad)
                 continue
             por_clave.setdefault((c.clave, c.color), []).append(c)
     # "Todos" (sin color) de un proveedor se compara con cada color de los demás
@@ -175,6 +183,11 @@ def comparar(estado: dict[int, list[Costo]], reglas: dict, excluir: set[tuple[in
         mayorista = mejor + ganancia(mejor, reglas["margen_mayorista"])
         minorista = mejor + (fijo if fijo is not None else ganancia(mejor, reglas["margen_minorista"]))
         cantidad = next((x.por_cantidad for x in lista if x.proveedor in donde and x.por_cantidad), {})
+        extra = solo_cantidad.get((clave, color)) or solo_cantidad.get((clave, "Todos")) or {}
+        cantidad = dict(cantidad)
+        for n, v in extra.items():
+            if v < mejor:
+                cantidad[n] = min(v, cantidad.get(n, v))
         filas.append(Fila(clave, c0.categoria, c0.grupo, c0.variante, c0.tipo, color, costos, mejor, donde,
                           mayorista, minorista, cantidad))
     return filas, avisos
