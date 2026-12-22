@@ -125,3 +125,21 @@ def test_coral_varios_formatos():
     assert leer_colores(glacier.colores)[0] == ["Glacier"]
     assert leer_colores(iphones[-1].colores)[0] == ["Blue"]
     assert any("a pedido" in a for a in normalizar(iphones[0]).producto.avisos)
+
+
+def test_ip_ricky():
+    from motor.colores import leer_colores
+    iphones = leer_lista(_texto("2026-12-22_8-ip-ricky_01.txt"))[0]
+    assert len(iphones) == 11
+    assert normalizar(iphones[4]).producto.nombre == "iPhone 18 Pro 256GB"
+    assert leer_colores(iphones[4].colores)[0] == ["Black", "Glacier"]
+    cargadores = leer_lista(_texto("2026-12-22_8-ip-ricky_04_cargadores.txt"))[0]
+    assert len(cargadores) == 4 and cargadores[0].precio == 17 and cargadores[0].por_cantidad[100] == 13.5
+    assert "desde 10" in normalizar(cargadores[0]).pendiente
+    macs = leer_lista(_texto("2026-12-22_8-ip-ricky_07_macbook.txt"))[0]
+    air = normalizar(macs[5]).producto
+    assert macs[5].precio == 1245 and air.variante == "16/512GB"
+    assert "teclado" in (normalizar(macs[1]).pendiente or "") or "ESPAÑOL" in " ".join(macs[1].atributos)
+    assert normalizar(macs[0]).pendiente  # la Neo no dice la RAM: queda pendiente
+    coral = leer_lista("\n".join(_texto(f) for f in ("2026-12-22_6-coral_01.txt", "2026-12-22_6-coral_02_ps5.txt")))[0]
+    assert all("QUEDA" not in r.colores for r in coral)

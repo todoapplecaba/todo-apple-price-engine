@@ -18,7 +18,7 @@ CONOCIDOS = [
 
 # Traducciones y variantes de escritura que ya se usaron (documento de Juan, sección 2).
 ALIAS = {
-    "LAVANDA": "Lavender", "GLACIAR": "Glacier", "STAR": "Star White", "MID": "Midnight",
+    "LAVANDA": "Lavender", "LAVANDER": "Lavender", "GLACIAR": "Glacier", "STAR": "Star White", "MID": "Midnight",
     "MORADO": "Purple", "YELOW": "Yellow", "NARANJA": "Orange", "LILI PAD": "Lily Pad",
     "GREY": "Gray", "SPACE GREY": "Space Gray", "NEGRO": "Black", "BLANCO": "White",
     "VERDE": "Green", "AZUL": "Blue", "ROSA": "Pink", "SKY": "Sky Blue",

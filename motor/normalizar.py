@@ -103,6 +103,9 @@ def _ram_alm(texto: str) -> tuple[str | None, str | None]:
     if m:
         unidad = m.group(3) or ("TB" if m.group(2) in ("1", "2") else "GB")
         return m.group(1), f"{m.group(2)}{unidad}"
+    m = re.search(r"\b(8|12|16|18|24|32|36|48|64|96|128)\s?GB\s+(\d+)\s?(GB|TB)\b", texto)  # "16GB 512GB"
+    if m:
+        return m.group(1), f"{m.group(2)}{m.group(3)}"
     return None, _almacenamiento(texto)
 
 
@@ -378,6 +381,14 @@ def normalizar(r: Renglon) -> Resultado:
     elif "TESTER" in t or "TESTER" in s and "IPHONE" in s:
         estado = "tester"
     apple_seccion = "APPLE" in s or "IPHONE" in s
+    minimo = next((a for a in r.atributos if a.startswith("MINIMO ")), None)
+    if minimo:
+        res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != minimo],
+                                 r.precio, r.colores, r.por_cantidad, r.original))
+        if res.producto:
+            # Un precio por 10 o más no es comparable con el precio por unidad de los demás.
+            return Resultado(pendiente=f"se vende desde {minimo.split()[1]} unidades: no se compara con el precio por unidad")
+        return res
     if "A PEDIDO" in t:
         res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != "A PEDIDO"],
                                  r.precio, r.colores, r.por_cantidad, r.original))

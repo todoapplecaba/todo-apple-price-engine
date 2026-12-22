@@ -66,7 +66,7 @@ def limpiar_linea(linea: str) -> str:
         if letras and sum(c.isupper() for c in letras) / len(letras) > 0.6:
             marca = SECCION
         else:
-            marca = "!!"  # línea con emoji que no es sección: corta el producto anterior
+            marca = "~~"  # "📱 iPhone 18 Pro": subtítulo de modelo (formato IP Ricky); corta el producto anterior
         s = sin_espacios
     s_sin_ast = s.strip()
     if not marca and len(s_sin_ast) > 2 and s_sin_ast.startswith("*") and s_sin_ast.endswith("*"):
@@ -102,6 +102,7 @@ class _Item:
 
 
 RE_CODIGO = re.compile(r"\(([A-Z0-9]{4,6}(?:LL|LS|LW|LZ|AM|CH|LE|ZP|W|J|LA)?/A)\)")
+RE_DESDE_X = re.compile(r"^X\s?(\d+)\s*[–—-]\s*(?:USD|U\$S?|US\$|\$)\s*(\d+(?:[.,]\d+)?)", re.I)
 RE_TEXTO_SUELTO = re.compile(r"CONSULT|DISPONIBILIDAD|CONFIRMAR|ENTREGA|GARANT|PEDIDOS|PRECIOS|STOCK|HORARIO", re.I)
 RE_CANT_EXTRA = re.compile(r"(?:U\$S?|USD|US\$|\$)\s*(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:C\s?/?\s?U\s*)?X\s?(\d+)", re.I)
 
@@ -150,6 +151,13 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
             previo = antes.strip(" -•·—:") if i > 0 else ""
             colores = _parentesis(despues) or previo  # "Glacier *USD 1370*": color antes del precio
             resto = re.sub(r"\([^)]*\)", " ", despues)
+            if not colores and "|" in resto:
+                colores, resto = resto.split("|", 1)[1].replace(" . ", " / "), resto.split("|", 1)[0]
+                partes = [c.strip() for c in colores.split("/") if c.strip()]
+                if partes and all(re.search(r"\bESPA[ÑN]OL\b", c, re.I) for c in partes):
+                    # "Blush Español . Silver Español": el teclado va en el producto, no en el color
+                    colores = re.sub(r"\s*\bESPA[ÑN]OL\b", "", colores, flags=re.I)
+                    atributos.append("TECLADO ESPAÑOL")
             if not colores and "—" in resto:
                 colores, resto = resto.split("—", 1)[1], ""
             extra = resto.strip(" -·—/")
@@ -178,12 +186,18 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
             atributos.append(texto)
         else:
             texto = RE_CODIGO.sub(" ", texto).strip()
+            from .colores import leer_colores
+            conocidos, desconocidos = leer_colores(texto)
+            if len(texto.split()) >= 4 and len(desconocidos) > len(conocidos) - len(desconocidos):
+                continue  # frase suelta ("LO QUE QUEDA DE PLAYSTATION..."), no un color
             sin_color = next((p for p in pares if not p["colores"]), None)
             ultimo = pares[-1] if pares else None
             if sin_color:
                 sin_color["colores"] = texto
                 sin_color["lineas_color"] = 1
             elif ultimo and ultimo["lineas_color"]:
+                if len(desconocidos) > len(conocidos) - len(desconocidos):
+                    continue  # tampoco suma colores que no se reconocen
                 ultimo["colores"] += " / " + texto  # formato Coral: un color por línea
                 ultimo["lineas_color"] += 1
             else:
@@ -196,7 +210,7 @@ def _cerrar(item: _Item | None, salida: list[Renglon], sin_leer: list[str]) -> N
         salida.append(
             Renglon(
                 seccion=item.seccion,
-                descripcion=descripcion or "",
+                descripcion=(descripcion or "").strip(" -–—·:"),
                 atributos=list(atributos),
                 precio=p["precio"],
                 colores=p["colores"],
@@ -212,6 +226,7 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
     sin_leer: list[str] = []
     seccion = ""
     modelo = ""  # formato Kondor: el modelo va como subtítulo
+    subtitulo_emoji = False  # formato IP Ricky: "📱 iPhone 18 Pro" y debajo un renglón por variante
     item: _Item | None = None
     for cruda in texto.splitlines():
         linea = limpiar_linea(cruda)
@@ -219,12 +234,16 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             continue  # separadores como "__________" o "▔▔▔"
         if linea.startswith(SECCION):
             _cerrar(item, salida, sin_leer)
-            item, modelo = None, ""
+            item, modelo, subtitulo_emoji = None, "", False
             seccion = linea[len(SECCION):].strip()
             continue
-        if linea.startswith("!!"):
+        if linea.startswith("~~"):
             _cerrar(item, salida, sin_leer)
             item = None
+            texto_modelo = "".join(c for c in linea[2:] if not _es_emoji(c)).strip()
+            texto_modelo = re.sub(r"^ACCESORIOS\s+", "", texto_modelo, flags=re.I)  # "Accesorios PS5" + "Joystick"
+            modelo = texto_modelo if len(texto_modelo) <= 40 else ""
+            subtitulo_emoji = bool(modelo)
             continue
         if linea.startswith(VIÑETA):
             _cerrar(item, salida, sin_leer)
@@ -235,15 +254,33 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             _cerrar(item, salida, sin_leer)
             item = _Item(seccion, f"{modelo} {plano}", cruda.strip())
             continue
-        if modelo and item is None and _precio(plano) and len(plano) < 20:
+        por_x = RE_DESDE_X.match(plano) if subtitulo_emoji else None
+        if por_x:
+            # "X10 – USD 17" debajo de "🔌 Cargador 20W Original": se vende desde esa cantidad.
+            n, v = int(por_x.group(1)), float(por_x.group(2).replace(",", "."))
+            v = int(v) if v == int(v) else v
+            previo = salida[-1] if salida else None
+            if previo is not None and previo.descripcion == modelo:
+                previo.por_cantidad[n] = v
+                previo.original += "\n" + cruda.strip()
+            else:
+                atributos = [f"MINIMO {n} UNIDADES"] if n > 1 else []
+                salida.append(Renglon(seccion, modelo, atributos, v, "", {}, cruda.strip()))
+            continue
+        if modelo and item is None and _precio(plano) and (len(plano) < 20 or subtitulo_emoji):
             item = _Item(seccion, f"{modelo} {plano}", cruda.strip())
             _cerrar(item, salida, sin_leer)
             item = None
             continue
-        if item is None and not modelo and seccion and _precio(plano):
-            item = _Item(seccion, seccion, cruda.strip())  # formato Coral: el título es el producto
-            item.lineas.append(linea)
-            continue
+        if item is None and not modelo and _precio(plano):
+            antes_precio = re.split(r"US\$|U\$S?|USD|\$", plano, maxsplit=1, flags=re.I)[0]
+            if re.search(r"[A-Za-z]{2}", antes_precio):
+                item = _Item(seccion, plano, cruda.strip())  # "IPHONE 17 256 NEW *USD 945*" sin viñeta
+                continue
+            if seccion:
+                item = _Item(seccion, seccion, cruda.strip())  # formato Coral: el título es el producto
+                item.lineas.append(linea)
+                continue
         if item is None or (modelo and not _precio(plano)):
             # Subtítulo de modelo (formato Kondor) o texto suelto.
             if not _precio(plano) and len(plano) <= 40 and re.search(r"[A-Za-z]", plano):
