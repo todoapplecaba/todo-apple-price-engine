@@ -84,10 +84,9 @@ Se abre con doble clic en **Abrir listas.command**. La primera vez:
 Las listas, el historial y las contraseñas quedan en `Documentos/Todo Apple Listas`, fuera del código.
 La página solo se puede abrir desde esa Mac. Para cerrarla, se cierra la ventana de Terminal.
 
-En un servidor se usa el `Dockerfile`, que incluye Chromium para el PDF. Para Render están `render.yaml`
-y un disco en `/var/data`, donde quedan el historial y las listas. Las claves van en las variables
-`USUARIOS` y `SECRET_KEY`, nunca en el código.
+La página no se publica en internet: corre solo en la Mac de Juan (decisión del 21/12).
 
 ## Próximas mejoras
 
-- Mejorar los nombres de Apple Watch y de las Mac de escritorio, que hoy se cargan con el texto del proveedor.
+- Copia de respaldo de las listas pegadas y el historial fuera de la Mac.
+
