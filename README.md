@@ -21,7 +21,7 @@ confirmaron Fiamma y Juan el 21 y el 22/12:
 - **Precios de venta:** mayorista y minorista suman al mejor costo una ganancia fija por tramo, sin redondeo. En minorista hay además ganancias fijas por tipo de producto. Los valores están en `config/reglas.json`.
 - **Comparación:** solo se comparan productos exactamente iguales (modelo, capacidad, RAM, SIM, teclado, estado y color).
 - **No se adivina nada.** Lo que falta o es dudoso queda pendiente y no sale en las listas. Por ejemplo, un cable sin largo, un precio repetido con dos valores o un precio muy distinto al de los demás proveedores.
-- **Se ignoran:** "LOC", "ULTIMO", condiciones de venta y garantías. Los usados y los open box no entran.
+- **Se ignoran:** "LOC", "ULTIMO", condiciones de venta y garantías. Los usados, open box, tester y CPO no entran (de ningún proveedor).
 - **MacBook de 13" con chip M que no dice "Neo":** es una MacBook Air.
 - **Samsung sin RAM:** si ese modelo con esa capacidad existe en una sola RAM, se completa sola. Si hay varias opciones, queda pendiente.
 - **Proveedor que no manda lista:** quedan sus últimos precios.

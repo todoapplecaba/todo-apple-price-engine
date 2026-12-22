@@ -63,8 +63,10 @@ def test_descuento_y_excepciones_de_yoni():
     assert netos[("iPhone 18 Pro Max", "256GB", "Black")] == 1420      # 1430 - 10
     assert netos[("Cargador Apple 20W", "", "Todos")] == 18             # excepción: sin descuento
     assert netos[("Cable Apple USB-C a Lightning 1 m", "", "Todos")] == 16
-    # usados premium no se cargan
-    assert len(carga.ignorados) == 10
+    # usados premium (10) y el iPhone CPO no se cargan (regla del 22/12: ni tester ni CPO)
+    assert len(carga.ignorados) == 11
+
+
 
 
 def test_ram_de_samsung_se_completa_si_hay_una_sola_opcion():

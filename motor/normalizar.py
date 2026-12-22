@@ -384,6 +384,9 @@ def normalizar(r: Renglon) -> Resultado:
         estado = "cpo"
     elif "TESTER" in t or "TESTER" in s and "IPHONE" in s:
         estado = "tester"
+    if estado != "nuevo":
+        # Regla del 22/12 (Fiamma): tester, CPO y usados no entran en ninguna lista.
+        return Resultado(ignorado="tester o CPO: no entra en las listas")
     apple_seccion = "APPLE" in s or "IPHONE" in s
     minimo = next((a for a in r.atributos if a.startswith("MINIMO ")), None)
     if minimo:
