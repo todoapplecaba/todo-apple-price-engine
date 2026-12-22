@@ -1,0 +1,232 @@
+"""Costos, comparación entre proveedores y precios de venta.
+
+Documento de Juan, secciones 1, 3, 4 y 5:
+- costo neto = precio publicado - descuento del proveedor (salvo excepciones)
+- mejor costo = el costo neto más bajo entre los 8 proveedores, con empates
+- mayorista / minorista = mejor costo + ganancia fija según tramo (sin redondeo)
+"""
+from __future__ import annotations
+
+import json
+import statistics
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+from .colores import leer_colores
+from .lectura import Renglon, es_lista_parcial, leer_lista
+from .normalizar import Producto, completar_ram, normalizar
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def cargar_reglas(ruta: Path | None = None) -> dict:
+    return json.loads((ruta or RAIZ / "config" / "reglas.json").read_text(encoding="utf-8"))
+
+
+@dataclass
+class Costo:
+    """Un producto + color de un proveedor."""
+    clave: str
+    categoria: str
+    grupo: str
+    variante: str
+    tipo: str
+    color: str
+    proveedor: int
+    publicado: int
+    descuento: int
+    neto: int
+    por_cantidad: dict = field(default_factory=dict)
+    fecha: str = ""
+    original: str = ""
+
+
+@dataclass
+class Aviso:
+    proveedor: int
+    texto: str
+    original: str
+    bloquea: bool  # True = pendiente de revisión (no se publica); False = solo informativo
+
+
+@dataclass
+class Carga:
+    """Resultado de leer la lista de un proveedor en un día."""
+    proveedor: int
+    fecha: str
+    parcial: bool
+    costos: list[Costo]
+    avisos: list[Aviso]
+    ignorados: list[str]
+
+
+def _proveedor(reglas: dict, pid: int) -> dict:
+    for p in reglas["proveedores"]:
+        if p["id"] == pid:
+            return p
+    raise ValueError(f"proveedor {pid} no está en config/reglas.json")
+
+
+def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo: list[Producto] | None = None) -> Carga:
+    prov = _proveedor(reglas, proveedor)
+    renglones, sin_leer = leer_lista(texto)
+    avisos = [Aviso(proveedor, "no se pudo leer el precio de este renglón", s, True) for s in sin_leer]
+    ignorados: list[str] = []
+    leidos: list[tuple[Renglon, Producto]] = []
+    for r in renglones:
+        res = normalizar(r)
+        if res.ignorado:
+            ignorados.append(f"{r.descripcion} ({res.ignorado})")
+        elif res.pendiente:
+            avisos.append(Aviso(proveedor, res.pendiente, r.original, True))
+        else:
+            leidos.append((r, res.producto))
+    # RAM de Samsung: se compara contra todo lo conocido (esta lista + catálogo)
+    conocidos = [p for _, p in leidos] + list(catalogo or [])
+    revisados = dict((id(p), motivo) for p, motivo in completar_ram(conocidos))
+    costos: list[Costo] = []
+    for r, p in leidos:
+        motivo = revisados.get(id(p))
+        if motivo:
+            avisos.append(Aviso(proveedor, motivo, r.original, True))
+            continue
+        for a in p.avisos:
+            avisos.append(Aviso(proveedor, a, r.original, False))
+        colores, avisos_color = leer_colores(r.colores)
+        for a in avisos_color:
+            avisos.append(Aviso(proveedor, a, r.original, False))
+        exento = p.tipo in prov["excepciones"]
+        descuento = 0 if exento else prov["descuento"]
+        cantidad = {n: v - descuento for n, v in r.por_cantidad.items()}
+        for color in colores or ["Todos"]:
+            costos.append(Costo(p.clave, p.categoria, p.grupo, p.variante, p.tipo, color, proveedor,
+                                r.precio, descuento, r.precio - descuento, cantidad, fecha, r.original))
+    # Mismo producto y color con dos precios distintos en la misma lista: no se adivina.
+    vistos: dict[tuple[str, str], list[Costo]] = {}
+    for c in costos:
+        vistos.setdefault((c.clave, c.color), []).append(c)
+    finales = []
+    for (clave, color), lista in vistos.items():
+        precios = sorted({c.publicado for c in lista})
+        if len(precios) > 1:
+            avisos.append(Aviso(proveedor, f"{lista[0].grupo} {lista[0].variante} {color}: aparece dos veces con precios "
+                                f"distintos ({', '.join(map(str, precios))}). Queda fuera hasta confirmar",
+                                " || ".join(c.original for c in lista), True))
+            continue
+        finales.append(lista[0])
+    return Carga(proveedor, fecha, es_lista_parcial(texto, renglones), finales, avisos, ignorados)
+
+
+def ganancia(costo: int, tramos: list[list[int]]) -> int:
+    g = tramos[0][1]
+    for desde, valor in tramos:
+        if costo >= desde:
+            g = valor
+    return g
+
+
+@dataclass
+class Fila:
+    clave: str
+    categoria: str
+    grupo: str
+    variante: str
+    tipo: str
+    color: str
+    costos: dict[int, int]           # proveedor -> costo neto
+    mejor: int
+    donde: list[int]
+    mayorista: int
+    minorista: int
+    por_cantidad: dict = field(default_factory=dict)
+
+
+def comparar(estado: dict[int, list[Costo]], reglas: dict, excluir: set[tuple[int, str, str]] | None = None
+             ) -> tuple[list[Fila], list[Aviso]]:
+    """estado: proveedor -> sus costos vigentes. Devuelve filas de venta y avisos de precios dudosos."""
+    excluir = excluir or set()
+    por_clave: dict[tuple[str, str], list[Costo]] = {}
+    for pid, costos in estado.items():
+        for c in costos:
+            if (pid, c.clave, c.color) in excluir:
+                continue
+            por_clave.setdefault((c.clave, c.color), []).append(c)
+    # "Todos" (sin color) de un proveedor se compara con cada color de los demás
+    filas: list[Fila] = []
+    avisos: list[Aviso] = []
+    limite = reglas.get("diferencia_sospechosa", 0.2)
+    for (clave, color), lista in sorted(por_clave.items()):
+        costos = {c.proveedor: c.neto for c in lista}
+        if len(costos) >= 3:
+            mediana = statistics.median(costos.values())
+            for pid, v in list(costos.items()):
+                if abs(v - mediana) / mediana > limite:
+                    c = next(x for x in lista if x.proveedor == pid)
+                    avisos.append(Aviso(pid, f"{c.grupo} {c.variante} {color}: {v} es muy distinto al resto de los "
+                                        f"proveedores (mediana {mediana:.0f}). Queda fuera hasta confirmar",
+                                        c.original, True))
+                    del costos[pid]
+        if not costos:
+            continue
+        mejor = min(costos.values())
+        donde = sorted(p for p, v in costos.items() if v == mejor)
+        c0 = lista[0]
+        fijo = reglas["ganancia_fija_minorista"].get(c0.tipo)
+        mayorista = mejor + ganancia(mejor, reglas["margen_mayorista"])
+        minorista = mejor + (fijo if fijo is not None else ganancia(mejor, reglas["margen_minorista"]))
+        cantidad = next((x.por_cantidad for x in lista if x.proveedor in donde and x.por_cantidad), {})
+        filas.append(Fila(clave, c0.categoria, c0.grupo, c0.variante, c0.tipo, color, costos, mejor, donde,
+                          mayorista, minorista, cantidad))
+    return filas, avisos
+
+
+# ---------------------------------------------------------------- estado entre días
+def leer_estado(carpeta: Path) -> dict[int, list[Costo]]:
+    ruta = carpeta / "estado.json"
+    if not ruta.exists():
+        return {}
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    return {int(pid): [Costo(**c) for c in lista] for pid, lista in datos.items()}
+
+
+def guardar_estado(carpeta: Path, estado: dict[int, list[Costo]]) -> None:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    datos = {str(pid): [asdict(c) for c in lista] for pid, lista in sorted(estado.items())}
+    (carpeta / "estado.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def aplicar_carga(estado: dict[int, list[Costo]], carga: Carga) -> list[str]:
+    """Reemplaza los precios del proveedor. Si la lista es parcial, solo actualiza lo que vino.
+
+    Devuelve los productos que ya no figuran (se sacan de ese proveedor, se asume sin stock).
+    """
+    anteriores = estado.get(carga.proveedor, [])
+    # Algunos proveedores (Kondor) mandan un mensaje por categoría: lo que llegó hoy
+    # reemplaza solo las categorías que trae; las demás quedan como estaban.
+    categorias = {c.categoria for c in carga.costos}
+    otras = [c for c in anteriores if c.categoria not in categorias]
+    anteriores = [c for c in anteriores if c.categoria in categorias]
+    if carga.parcial:
+        nuevos = {(c.clave, c.color) for c in carga.costos}
+        estado[carga.proveedor] = otras + [c for c in anteriores if (c.clave, c.color) not in nuevos] + carga.costos
+        return []
+    claves_nuevas = {(c.clave, c.color) for c in carga.costos}
+    salieron = sorted({f"{c.grupo} {c.variante} {c.color}".replace("  ", " ")
+                       for c in anteriores if (c.clave, c.color) not in claves_nuevas})
+    estado[carga.proveedor] = otras + list(carga.costos)
+    return salieron
+
+
+def unir_cargas(cargas: list[Carga]) -> list[Carga]:
+    """Un proveedor puede mandar varios mensajes el mismo día (Kondor manda uno por categoría)."""
+    por_prov: dict[int, Carga] = {}
+    for c in cargas:
+        if c.proveedor in por_prov:
+            u = por_prov[c.proveedor]
+            u.costos += c.costos
+            u.avisos += c.avisos
+            u.ignorados += c.ignorados
+            u.parcial = u.parcial and c.parcial
+        else:
+            por_prov[c.proveedor] = c
+    return list(por_prov.values())

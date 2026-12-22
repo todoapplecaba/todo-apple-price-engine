@@ -1,0 +1,109 @@
+"""Pruebas con listas reales de los proveedores (Kondor, César Mieres y Yoni)."""
+from datetime import date
+from pathlib import Path
+
+from motor.__main__ import procesar
+from motor.colores import leer_colores
+from motor.lectura import leer_lista, limpiar_linea
+from motor.normalizar import normalizar
+from motor.precios import cargar_lista, cargar_reglas, ganancia
+
+LISTAS = Path(__file__).parent / "listas"
+REGLAS = cargar_reglas()
+
+
+def _texto(nombre):
+    return (LISTAS / nombre).read_text(encoding="utf-8")
+
+
+def test_tachado_y_negrita_unicode():
+    # Kondor: precio viejo tachado y precio nuevo en negrita unicode
+    linea = "256GB · U̶$̶ ̶2̶.̶2̶0̶0̶ ➜ 𝗨$ 𝟮.𝟭𝟴𝟬 — Star White"
+    assert limpiar_linea(linea) == "256GB · U$ 2.180 — Star White"
+
+
+def test_kondor_formato_por_modelo():
+    renglones, sin_leer = leer_lista(_texto("2026-12-18_3-kondor_01.txt"))
+    assert not sin_leer
+    duo = renglones[0]
+    assert (duo.descripcion, duo.precio, duo.colores.strip()) == ("iPhone Duo 256GB", 2200, "Star White")
+    assert len(renglones) == 21
+
+
+def test_yoni_precio_en_otra_linea_y_cantidades():
+    renglones, _ = leer_lista(_texto("2026-12-21_2-yoni_01.txt"))
+    a56 = next(r for r in renglones if r.descripcion.startswith("A56"))
+    assert a56.precio == 400 and a56.por_cantidad == {5: 390}
+    pro = [r for r in renglones if r.descripcion == "17 PRO 256GB"]
+    assert [(r.precio, r.colores) for r in pro] == [(1280, "Orange Blue"), (1300, "Silver")]
+
+
+def test_colores_sin_separador():
+    assert leer_colores("Star white Night Sky")[0] == ["Night Sky", "Star White"]
+    assert leer_colores("PINK 87% A / PINK 89% A")[0] == ["Pink"]
+    assert leer_colores("BLACK / GREEN / YELOW")[0] == ["Black", "Green", "Yellow"]
+
+
+def test_reglas_confirmadas():
+    r, _ = leer_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"))
+    por_desc = {x.descripcion: normalizar(x) for x in r}
+    # LOC y ULTIMO se ignoran
+    assert por_desc["IPHONE 16 128GB SIM/ESIM"].producto.nombre == "iPhone 16 128GB (SIM + eSIM)"
+    # open box no entra
+    assert por_desc["SAMSUNG A27 5G 8/256 (NEW/OPEN BOX)"].ignorado
+    # MacBook de 13" con chip M sin decir Neo = Air
+    y, _ = leer_lista(_texto("2026-12-21_2-yoni_01.txt"))
+    mac = next(normalizar(x) for x in y if x.descripcion.startswith("MAC M5"))
+    assert mac.producto.nombre == 'MacBook Air M5 13" 16/512GB'
+
+
+def test_descuento_y_excepciones_de_yoni():
+    carga = cargar_lista(_texto("2026-12-21_2-yoni_01.txt"), 2, "2026-12-21", REGLAS)
+    netos = {(c.grupo, c.variante, c.color): c.neto for c in carga.costos}
+    assert netos[("iPhone 18 Pro Max", "256GB", "Black")] == 1420      # 1430 - 10
+    assert netos[("Cargador Apple 20W", "", "Todos")] == 18             # excepción: sin descuento
+    assert netos[("Cable Apple USB-C a Lightning 1 m", "", "Todos")] == 16
+    # usados premium no se cargan
+    assert len(carga.ignorados) == 10
+
+
+def test_ram_de_samsung_se_completa_si_hay_una_sola_opcion():
+    cesar = cargar_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"), 5, "2026-12-21", REGLAS)
+    catalogo = []
+    for x in leer_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"))[0]:
+        res = normalizar(x)
+        if res.producto and res.producto.categoria == "samsung" and res.producto.ram:
+            catalogo.append(res.producto)
+    yoni = cargar_lista(_texto("2026-12-21_2-yoni_01.txt"), 2, "2026-12-21", REGLAS, catalogo)
+    claves_cesar = {c.clave for c in cesar.costos}
+    s26u = next(c for c in yoni.costos if c.grupo == "Samsung S26 Ultra 256GB")
+    assert s26u.clave in claves_cesar
+
+
+def test_precio_duplicado_en_la_misma_lista_queda_pendiente():
+    carga = cargar_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"), 5, "2026-12-21", REGLAS)
+    assert any("1340, 1370" in a.texto and a.bloquea for a in carga.avisos)
+    assert not any(c.grupo == "iPhone 18 Pro" and c.variante == "256GB" and c.color == "Silver" for c in carga.costos)
+
+
+def test_tramos_de_ganancia():
+    may, mino = REGLAS["margen_mayorista"], REGLAS["margen_minorista"]
+    assert ganancia(199, may) == 15 and ganancia(200, may) == 20
+    assert ganancia(350, may) == 25 and ganancia(1200, may) == 35   # límites: la más alta
+    assert ganancia(1425, mino) == 79 and ganancia(2000, mino) == 99
+
+
+def test_igual_que_juan_el_21_12(tmp_path):
+    """Con 3 de los 8 proveedores, ningún precio puede salir más barato que en la lista de Juan,
+    y los ejemplos del documento tienen que dar igual."""
+    listas = [(2, _texto("2026-12-21_2-yoni_01.txt")), (5, _texto("2026-12-21_5-cesar-mieres_01.txt")),
+              (3, _texto("2026-12-21_3-kondor_01_airpods.txt"))]
+    carpeta = procesar(date(2026, 12, 21), listas, tmp_path)
+    mayorista = (carpeta / "Lista mayorista 2026-12-21.txt").read_text(encoding="utf-8")
+    minorista = (carpeta / "Lista minorista 2026-12-21.txt").read_text(encoding="utf-8")
+    assert "256GB · U$ 1455 · Black, Burgundy, Silver" in mayorista      # 1420 + 35 (igual que Juan)
+    assert "▪️ AirPods Pro 3 · U$ 230" in mayorista                      # 210 + 20
+    assert "▪️ AirPods Pro 3 · U$ 240" in minorista                      # 210 + 30
+    assert "▪️ Cargador Apple 20W · U$ 38" in minorista                  # 18 + 20 fijo
+    assert "open box" not in mayorista.lower()
+    assert (carpeta / "reporte.md").exists() and (carpeta / "costos.csv").exists()
