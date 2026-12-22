@@ -26,7 +26,7 @@ def archivo(tmp_path, monkeypatch):
                                  ZMEDIAITEM INTEGER, ZMESSAGEDATE TIMESTAMP, ZTEXT VARCHAR);
         INSERT INTO ZWAMEDIAITEM VALUES (1, 'iPhone 16 128GB USD 800'), (2, NULL);""")
     con.executemany("INSERT INTO ZWACHATSESSION VALUES (?,?,?,?)", [
-        (1, 0, RICKY, "Ricky"), (2, 1, CORAL, "Coral Listas"), (3, 0, MAMA, "Mamá"), (4, 3, "status@broadcast", None)])
+        (1, 0, RICKY, "Ricky"), (2, 1, CORAL, "Coral Listas"), (3, 0, MAMA, "Mamá"), (4, 3, "status@broadcast", None), (5, 3, "77@lid.status", "Mamá")])
 
     def poner(chat, hora, texto, mio=0, tipo=0, media=None, dia=HOY):
         h, m = map(int, hora.split(":"))
@@ -42,6 +42,7 @@ def archivo(tmp_path, monkeypatch):
     poner(2, "10:01", None, tipo=1, media=2)
     poner(3, "11:00", "SECRETO " * 60)
     poner(4, "11:30", "estado")
+    poner(5, "11:30", "estado")
     monkeypatch.setattr(w, "ARCHIVO", ruta)
     monkeypatch.setattr(w, "datetime", _Reloj)
     yield poner

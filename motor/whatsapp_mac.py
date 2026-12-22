@@ -81,7 +81,7 @@ def chats(dias: int = 14, incluir: tuple[str, ...] = ()) -> list[Chat]:
         "SELECT s.ZCONTACTJID, s.ZPARTNERNAME, max(m.ZMESSAGEDATE), "
         "sum(CASE WHEN length(m.ZTEXT) > 300 AND m.ZMESSAGEDATE >= ? THEN 1 ELSE 0 END) "
         "FROM ZWACHATSESSION s JOIN ZWAMESSAGE m ON m.ZCHATSESSION = s.Z_PK "
-        "WHERE m.ZISFROMME = 0 AND s.ZCONTACTJID IS NOT NULL AND s.ZCONTACTJID <> 'status@broadcast' "
+        "WHERE m.ZISFROMME = 0 AND s.ZCONTACTJID IS NOT NULL AND s.ZCONTACTJID NOT LIKE '%status%' "  # estados/historias
         "GROUP BY s.Z_PK", (desde,))
     return sorted((Chat(jid, nombre or jid.split("@")[0], _tipo(jid), _momento(ultimo), largos or 0)
                    for jid, nombre, ultimo, largos in filas
