@@ -66,6 +66,9 @@ def _partir_espacios(texto: str) -> list[str]:
     return salida
 
 
+_NO_ES_COLOR = re.compile(r"!|^\d+\s?W$|^(CARGADOR|CABLE|ORIGINAL|NUEV[OA]|SELLAD[OA]|CAJA|STOCK|ULTIM[OA])", re.I)
+
+
 def leer_colores(texto: str) -> tuple[list[str], list[str]]:
     """Devuelve (colores ordenados sin repetir, avisos)."""
     if not texto or not texto.strip():
@@ -88,6 +91,8 @@ def leer_colores(texto: str) -> tuple[list[str], list[str]]:
         else:
             subpartes = [p]
         for sp in subpartes:
+            if _NO_ES_COLOR.search(sp.strip()):
+                continue  # "Cargadores 20W Originales!!!": texto del mensaje, no colores
             nombre, aviso = _canonico(sp)
             if not nombre:
                 continue

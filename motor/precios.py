@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .colores import leer_colores
 from .lectura import Renglon, es_lista_parcial, leer_lista
-from .normalizar import Producto, completar_ram, normalizar
+from .normalizar import RE_USADO, Producto, _sin_tildes, completar_ram, normalizar
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -78,6 +78,11 @@ COLOR_POR_MODELO = {
 
 def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo: list[Producto] | None = None) -> Carga:
     prov = _proveedor(reglas, proveedor)
+    encabezado = " ".join(l for l in texto.strip().splitlines()[:3]).upper()
+    if RE_USADO.search(_sin_tildes(encabezado)):
+        # Mensaje entero de usados o seminuevos (Kondor "SEMINUEVOS"): no entra (Fiamma, 22/12)
+        return Carga(proveedor, fecha, True, [], [],
+                     [f"mensaje de usados o seminuevos: no entra ({texto.strip().splitlines()[0][:60]})"])
     renglones, sin_leer = leer_lista(texto)
     avisos = [Aviso(proveedor, "no se pudo leer el precio de este renglón", s, True) for s in sin_leer]
     ignorados: list[str] = []

@@ -42,7 +42,7 @@ def limpiar_linea(linea: str) -> str:
     Deja marcas al principio de la línea: @@ viñeta de producto, ## título de
     sección, %% línea entera en negrita (en las listas suelen ser atributos).
     """
-    s = linea.strip()
+    s = re.sub(r"[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]", "", linea).strip()  # caracteres invisibles
     # Lo tachado es el precio viejo: se descarta entero.
     s = re.sub(r"(.)" + TACHADO, "", s)
     s = s.replace(TACHADO, "")
@@ -468,6 +468,7 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
     salida: list[Renglon] = []
     sin_leer: list[str] = []
     seccion = ""
+    colores_modelo = ""
     modelo = ""  # formato Kondor: el modelo va como subtítulo
     subtitulo_emoji = False  # formato IP Ricky: "📱 iPhone 18 Pro" y debajo un renglón por variante
     item: _Item | None = None
@@ -477,7 +478,7 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             continue  # separadores como "__________" o "▔▔▔"
         if linea.startswith(SECCION):
             _cerrar(item, salida, sin_leer)
-            item, modelo, subtitulo_emoji = None, "", False
+            item, modelo, subtitulo_emoji, colores_modelo = None, "", False, ""
             seccion = linea[len(SECCION):].strip()
             continue
         if linea.startswith("~~"):
@@ -512,6 +513,8 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             continue
         if modelo and item is None and _precio(plano) and (len(plano) < 20 or subtitulo_emoji):
             item = _Item(seccion, f"{modelo} {plano}", cruda.strip())
+            if colores_modelo:
+                item.lineas.append(colores_modelo)
             _cerrar(item, salida, sin_leer)
             item = None
             continue
@@ -519,7 +522,7 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             antes_precio = re.split(r"US\$|U\$S?|USD|\$", plano, maxsplit=1, flags=re.I)[0]
             from .colores import leer_colores
             conocidos, desconocidos = leer_colores(re.sub(r"[()\-]", " ", antes_precio))
-            solo_color = bool(conocidos) and not desconocidos  # "( Purple ) - u$ 515" debajo del título
+            solo_color = bool(conocidos) and not desconocidos and not re.search(r"\d", antes_precio)  # "( Purple ) - u$ 515" debajo del título
             if re.search(r"[A-Za-z]{2}", antes_precio) and not (solo_color and seccion):
                 item = _Item(seccion, plano, cruda.strip())  # "IPHONE 17 256 NEW *USD 945*" sin viñeta
                 continue
@@ -532,7 +535,12 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
             if not _precio(plano) and len(plano) <= 40 and re.search(r"[A-Za-z]", plano):
                 _cerrar(item, salida, sin_leer)
                 item = None
-                modelo = plano
+                from .colores import leer_colores
+                conocidos, desconocidos = leer_colores(plano)
+                if modelo and conocidos and not desconocidos:
+                    colores_modelo = plano  # "PS5 JOYSTICK" y abajo "Blue/Red/White": son sus colores
+                    continue
+                modelo, colores_modelo = plano, ""
                 # "*SE 3*" en negrita y debajo "40mm · *U$ 275* — Midnight": un renglón por variante
                 subtitulo_emoji = linea.startswith(NEGRITA)
             continue
@@ -546,10 +554,44 @@ def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
         item.lineas.append(linea)
         item.original.append(cruda.strip())
     _cerrar(item, salida, sin_leer)
+    salida = _unir_precios_por_cantidad(salida)
+    for r in salida:
+        # Formato Coral: "128GB | Desert • Black — US$750": lo que va después de "|" son los colores
+        if not r.colores.strip() and " | " in r.descripcion:
+            r.descripcion, r.colores = [x.strip() for x in r.descripcion.split(" | ", 1)]
     if re.search(r"\bA PEDIDO\b", unicodedata.normalize("NFKC", texto).upper()):
         for r in salida:
             r.atributos.append("A PEDIDO")
     return salida, sin_leer
+
+
+_RE_POR_X = re.compile(r"^\W*(?:US|U)?\$\s?\d+(?:[.,]\d+)?\s*X\s?(\d+)\b", re.I)  # "$75 X1", "US$73 X3"
+
+
+def _unir_precios_por_cantidad(renglones: list[Renglon]) -> list[Renglon]:
+    """Coral: "$75 X1", "$73 X3", "$72 X5" debajo del producto. X1 es el precio por unidad;
+    los demás son precios por cantidad (antes se tomaba el último como si fuera por unidad)."""
+    salida: list[Renglon] = []
+    con_x: set[int] = set()  # renglones que vinieron con "Xn"
+    for r in renglones:
+        m = _RE_POR_X.search(r.original.splitlines()[-1]) if r.original else None
+        previo = salida[-1] if salida else None
+        if (m and previo is not None and id(previo) in con_x and previo.descripcion == r.descripcion
+                and previo.seccion == r.seccion and previo.colores == r.colores):
+            n = int(m.group(1))
+            if n > 1:
+                previo.por_cantidad[n] = r.precio
+            else:
+                previo.precio = r.precio
+                previo.atributos = [a for a in previo.atributos if not a.startswith("MINIMO ")]
+            previo.original += "\n" + r.original
+            continue
+        if m:
+            if int(m.group(1)) > 1:
+                r.atributos.append(f"MINIMO {int(m.group(1))} UNIDADES")
+            con_x.add(id(r))
+        salida.append(r)
+    return salida
 
 
 def es_lista_parcial(texto: str, renglones: list[Renglon]) -> bool:

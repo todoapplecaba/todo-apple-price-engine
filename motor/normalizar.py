@@ -90,6 +90,12 @@ def _t(r: Renglon) -> str:
         t = "APPLE WATCH " + t  # Kondor: "SE 3 40mm" bajo "APPLE WATCH"
     if "SAMSUNG" in s and "SAMSUNG" not in t and t.strip().startswith("GALAXY"):
         t = "SAMSUNG " + t
+    # Coral: título corto ("16 PRO", "S25 ULTRA") y el renglón dice solo "128GB" o "12-512GB"
+    if re.match(r"^\s*\d+(\s?(GB|TB)|-\d+\s?(GB|TB))\b", t):
+        if re.fullmatch(r"(1[1-9]|2\d)\s?(E|PRO|PRO MAX|PLUS|AIR|MINI)?", s.strip()):
+            t = f"IPHONE {s.strip()} {t}"
+        elif re.fullmatch(r"(GALAXY\s)?(S|A|M)\d{2}(\s?(ULTRA|FE|PLUS|EDGE|\+))?|Z\s?(FOLD|FLIP)\s?\d", s.strip()):
+            t = f"SAMSUNG {s.strip()} {t}"
     return t
 
 
@@ -104,7 +110,7 @@ def _almacenamiento(texto: str) -> str | None:
 
 
 def _ram_alm(texto: str) -> tuple[str | None, str | None]:
-    m = re.search(r"\b(\d{1,2})\s?(?:GB)?\s?/\s?(\d+)\s?(GB|TB)?\b", texto)
+    m = re.search(r"\b(\d{1,2})\s?(?:GB)?\s?[/-]\s?(\d+)\s?(GB|TB)?\b", texto)  # "12/512GB", "12-512GB"
     if m:
         unidad = m.group(3) or ("TB" if m.group(2) in ("1", "2") else "GB")
         return m.group(1), f"{m.group(2)}{unidad}"
@@ -449,10 +455,14 @@ def _categoria_generica(t: str, seccion: str) -> str | None:
     return None
 
 
+# Usados, seminuevos y open box no entran (Fiamma, 22/12)
+RE_USADO = re.compile(r"USAD[OA]S?|OPEN\s?BOX|SEMI\s?-?\s?NUEV[OA]S?|REACONDICIONAD[OA]S?|\bLIKE\s?NEW\b|\bUSED\b")
+
+
 def normalizar(r: Renglon) -> Resultado:
     t = _t(r)
     s = _sin_tildes(r.seccion.upper())
-    if "USADO" in s or "USADO" in t or "OPEN BOX" in t or "OPEN BOX" in s:
+    if RE_USADO.search(s) or RE_USADO.search(t):
         return Resultado(ignorado="usado u open box: no entra en las listas")
     estado = "nuevo"
     if "CPO" in t or "CPO" in s:

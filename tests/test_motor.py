@@ -280,3 +280,34 @@ def test_dos_mensajes_del_mismo_proveedor_vale_el_ultimo(tmp_path):
     procesar(date(2026, 12, 22), [(5, "▪IPHONE 17 256GB ESIM *$950*\nBLACK\n")], tmp_path, reglas)
     procesar(date(2026, 12, 22), [(5, "▪IPHONE 17 256GB ESIM *$940*\nBLACK\n")], tmp_path, reglas)
     assert [(c.color, c.neto) for c in leer_estado(tmp_path)[5]] == [("Black", 940)]
+
+
+def test_seminuevos_y_caracteres_invisibles():
+    reglas = cargar_reglas()
+    semi = "*SEMINUEVOS* 📱\n\n*17 PRO 256GB* - USD 960\nDEEP BLUE 92%\n"
+    c = cargar_lista(semi, 3, "2026-12-22", reglas)
+    assert not c.costos and c.ignorados
+    c = cargar_lista("▪IPHONE 13 PRO 128GB SEMINUEVO *$400*\nSILVER\n", 5, "2026-12-22", reglas)
+    assert not c.costos
+    c = cargar_lista("▪IPHONE 17 256GB ESIM *$950*\n\u2060BLACK\n", 5, "2026-12-22", reglas)
+    assert [x.color for x in c.costos] == ["Black"]
+
+
+def test_mensajes_traidos_de_whatsapp_22_12():
+    reglas = cargar_reglas()
+    carpeta = Path(__file__).parent / "listas" / "whatsapp-22-12"
+
+    def cargar(nombre, prov):
+        return cargar_lista((carpeta / nombre).read_text(encoding="utf-8"), prov, "2026-12-22", reglas)
+
+    reloj = cargar("kondor_watch.txt", 3)  # título con carácter invisible delante
+    assert {(c.grupo, c.variante) for c in reloj.costos} >= {("Apple Watch SE 3", "40mm"), ("Apple Watch Ultra 4", "49mm")}
+    coral = cargar("coral_titulos_cortos.txt", 6)
+    assert ("iPhone 16 Pro", "128GB", "Desert", 750) in {(c.grupo, c.variante, c.color, c.neto) for c in coral.costos}
+    assert any(c.grupo == "Samsung S25 Ultra 512GB" and c.color == "Gray" for c in coral.costos)
+    joy = cargar("coral_joystick.txt", 6)  # "$75 X1 / $73 X3 / $72 X5": 75 por unidad
+    assert {(c.color, c.neto) for c in joy.costos} >= {("Blue", 75), ("Camo", 75)}
+    assert all(c.por_cantidad == {3: 73, 5: 72} for c in joy.costos)
+    cargador = cargar("ip_ricky_cargador.txt", 8)
+    assert [(c.grupo, c.color, c.neto) for c in cargador.costos] == [("Cargador Apple 20W", "Todos", 13)]
+    assert not cargar("kondor_seminuevos.txt", 3).costos
