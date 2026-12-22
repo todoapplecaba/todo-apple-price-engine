@@ -69,6 +69,13 @@ def _proveedor(reglas: dict, pid: int) -> dict:
     raise ValueError(f"proveedor {pid} no está en config/reglas.json")
 
 
+# Colores genéricos que en ese modelo tienen nombre propio (Fiamma, 22/12)
+COLOR_POR_MODELO = {
+    ("iPhone Duo", "Black"): "Night Sky", ("iPhone Duo", "White"): "Star White",
+    ("iPhone 17", "Blue"): "Mist Blue", ("iPhone 17", "Green"): "Sage",
+}
+
+
 def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo: list[Producto] | None = None) -> Carga:
     prov = _proveedor(reglas, proveedor)
     renglones, sin_leer = leer_lista(texto)
@@ -97,6 +104,7 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
         colores, avisos_color = ([p.color], []) if p.color else leer_colores(r.colores)
         if colores == ["Todos"]:
             colores = []
+        colores = sorted({COLOR_POR_MODELO.get((p.grupo, c), c) for c in colores})
         for a in avisos_color:
             avisos.append(Aviso(proveedor, a, r.original, False))
         exento = p.tipo in prov["excepciones"]

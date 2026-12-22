@@ -244,3 +244,12 @@ def test_xiaomi_5g_solo_se_une_si_hay_una_version():
     grupos = {(c.proveedor, c.grupo) for carga in cargas for c in carga.costos}
     assert (7, "Xiaomi Redmi Note 17 Pro 5G 8/256GB") in grupos  # única versión: se une
     assert (5, "Xiaomi Redmi Note 17 4/128GB") in grupos  # César tiene con y sin 5G: queda aparte
+
+
+def test_colores_por_modelo_duo_e_iphone_17():
+    reglas = cargar_reglas()
+    texto = "▪IPHONE 17 256GB ESIM *$950*\nBLACK / BLUE / GREEN / LAVANDER\n\n▪IPHONE DUO 512GB *$2450*\nWHITE / BLACK\n"
+    c = cargar_lista(texto, 5, "2026-12-22", reglas)
+    colores = {(x.grupo, x.color) for x in c.costos}
+    assert ("iPhone 17", "Mist Blue") in colores and ("iPhone 17", "Sage") in colores
+    assert ("iPhone Duo", "Night Sky") in colores and ("iPhone Duo", "Star White") in colores
