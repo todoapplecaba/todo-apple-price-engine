@@ -519,10 +519,20 @@ def normalizar(r: Renglon) -> Resultado:
         if consola:
             return consola
     nombre = _sin_marcas(t)
+    avisos = []
+    if cat == "xiaomi":
+        # Mismo equipo escrito distinto: "NOTE 17 PRO" = "Redmi Note 17 Pro"; "8GB + 512GB" = "8/512GB"
+        nombre = re.sub(r"^(?!XIAOMI)", "XIAOMI ", nombre.strip())
+        nombre = re.sub(r"\bXIAOMI\s+NOTE\b", "XIAOMI REDMI NOTE", nombre)
+        if re.search(r"\bXIAOMI\s+X\d", nombre):
+            nombre = re.sub(r"\bXIAOMI\s+X(\d)", r"XIAOMI POCO X\1", nombre)
+            avisos.append("decía 'Xiaomi X..': se tomó como Poco X..")
+        nombre = re.sub(r"\b(\d{1,2})\s?GB\s*\+\s*(\d+)\s?(GB|TB)\b", r"\1/\2\3", nombre)
+        nombre = re.sub(r"\s+\b5G\b", "", nombre)  # unos proveedores lo escriben y otros no
     nombre = re.sub(r"\bS/CARG\b", "(sin cargador)", nombre)
     nombre = re.sub(r"\bC/CARG\b", "(con cargador)", nombre)
     nombre = re.sub(r"\b(\d+)/(\d+)\b(?!\s?(GB|TB))", r"\1/\2GB", nombre)
     tipo = "joystick" if "JOYSTICK" in t else ("cargador" if "CARGADOR" in t else "equipo")
     if cat == "consolas" and "NINTENDO SWITCH 2" in nombre and "MARIO KART" in nombre:
         return Resultado(Producto(cat, "Nintendo Switch 2 (Mario Kart)", ""))
-    return Resultado(Producto(cat, _titulo(nombre), "", tipo=tipo))
+    return Resultado(Producto(cat, _titulo(nombre), "", tipo=tipo, avisos=avisos))
