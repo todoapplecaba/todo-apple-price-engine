@@ -107,3 +107,21 @@ def test_igual_que_juan_el_21_12(tmp_path):
     assert "▪️ Cargador Apple 20W · U$ 38" in minorista                  # 18 + 20 fijo
     assert "open box" not in mayorista.lower()
     assert (carpeta / "reporte.md").exists() and (carpeta / "costos.csv").exists()
+
+
+def test_coral_varios_formatos():
+    from motor.colores import leer_colores
+    mac = leer_lista(_texto("2026-12-22_6-coral_01.txt"))[0]
+    air = next(normalizar(r) for r in mac if "Air" in r.descripcion)
+    assert air.producto.nombre == 'MacBook Air M5 13" 16/512GB'
+    reloj = next(normalizar(r) for r in mac if "MJEL4" in r.descripcion)
+    cesar = next(normalizar(r) for r in leer_lista(_texto("2026-12-21_5-cesar-mieres_01.txt"))[0] if "MJEL4" in r.descripcion)
+    assert reloj.producto.clave == cesar.producto.clave  # mismo código de Apple
+    ps5 = leer_lista(_texto("2026-12-22_6-coral_02_ps5.txt"))[0]
+    assert ps5[0].precio == 930 and ps5[0].por_cantidad == {5: 920, 10: 910, 20: 900}
+    iphones = leer_lista(_texto("2026-12-22_6-coral_03_iphone_a_pedido.txt"))[0]
+    glacier = [r for r in iphones if r.precio == 1370][0]
+    assert normalizar(glacier).producto.nombre == "iPhone 18 Pro 256GB"
+    assert leer_colores(glacier.colores)[0] == ["Glacier"]
+    assert leer_colores(iphones[-1].colores)[0] == ["Blue"]
+    assert any("a pedido" in a for a in normalizar(iphones[0]).producto.avisos)

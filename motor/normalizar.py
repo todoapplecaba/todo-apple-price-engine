@@ -58,6 +58,8 @@ class Producto:
 
     @property
     def clave(self) -> str:
+        if self.clave_extra.startswith("COD:"):
+            return f"{self.categoria}|{self.clave_extra}".upper()  # mismo código de Apple = mismo producto
         return f"{self.categoria}|{self.grupo}|{self.variante}|{self.clave_extra}".upper()
 
     @property
@@ -72,8 +74,18 @@ class Resultado:
     pendiente: str | None = None    # motivo por el que necesita revisión
 
 
+def _sin_tildes(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+
+
 def _t(r: Renglon) -> str:
-    return " ".join([r.descripcion] + r.atributos).upper()
+    t = _sin_tildes(" ".join([r.descripcion] + r.atributos).upper())
+    s = _sin_tildes(r.seccion.upper())
+    # Formato Coral: el modelo está en el título ("IPHONE 18 PRO") y el renglón dice solo "256GB"
+    if "IPHONE" in s and "IPHONE" not in t and re.match(r"^\s*\d+\s?(GB|TB)\b", t):
+        t = s + " " + t
+    return t
 
 
 def _almacenamiento(texto: str) -> str | None:
@@ -323,6 +335,17 @@ def _cargador(r: Renglon, t: str, seccion: str) -> Resultado:
     return Resultado(Producto("accesorios_apple", f"Cargador Apple {w.group(1)}W", "", tipo="cargador", avisos=aviso))
 
 
+def _watch(t: str) -> Resultado:
+    """Apple Watch: el código de modelo (MJEL4LS/A) identifica la combinación exacta de caja y malla.
+    Se compara por los 5 primeros caracteres, que no cambian según el país (LS/A, LL/A, W/A)."""
+    m = re.search(r"\b(M[A-Z0-9]{3}\d)[A-Z]{0,2}/A\b", t)
+    nombre = _titulo(_sin_marcas(re.sub(r"\([^)]*/A\)", " ", t)))
+    nombre = re.sub(r"\bSeries (\d+)", r"\1", nombre).replace(" - ", " ")
+    if m:
+        return Resultado(Producto("watch", f"{nombre} ({m.group(0)})", "", clave_extra=f"COD:{m.group(1)}"))
+    return Resultado(Producto("watch", nombre, "", avisos=["Apple Watch sin código de modelo: solo se compara con el mismo texto"]))
+
+
 def _categoria_generica(t: str, seccion: str) -> str | None:
     s = seccion.upper()
     if "TABLET" in t or "PAD" in t and "IPAD" not in t:
@@ -346,7 +369,7 @@ def _categoria_generica(t: str, seccion: str) -> str | None:
 
 def normalizar(r: Renglon) -> Resultado:
     t = _t(r)
-    s = r.seccion.upper()
+    s = _sin_tildes(r.seccion.upper())
     if "USADO" in s or "USADO" in t or "OPEN BOX" in t or "OPEN BOX" in s:
         return Resultado(ignorado="usado u open box: no entra en las listas")
     estado = "nuevo"
@@ -355,6 +378,12 @@ def normalizar(r: Renglon) -> Resultado:
     elif "TESTER" in t or "TESTER" in s and "IPHONE" in s:
         estado = "tester"
     apple_seccion = "APPLE" in s or "IPHONE" in s
+    if "A PEDIDO" in t:
+        res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != "A PEDIDO"],
+                                 r.precio, r.colores, r.por_cantidad, r.original))
+        if res.producto:
+            res.producto.avisos.append("a pedido: consultar disponibilidad antes de confirmar")
+        return res
     if "IPHONE" in t or ("IPHONE" in s and re.match(r"^\s*(DUO|\d{2})\b", r.descripcion.upper())):
         return _iphone(r, t, estado)
     if "AIRPODS" in t:
@@ -380,7 +409,7 @@ def normalizar(r: Renglon) -> Resultado:
     if d.startswith("CARGADOR") or ("CARGADOR" in s and not _es_equipo(t)):
         return _cargador(r, t, s)
     if "WATCH" in t and "APPLE" in t or "APPLE WATCH" in s:
-        return Resultado(Producto("watch", _titulo(_sin_marcas(t)), ""))
+        return _watch(t)
     if "IPAD" in t:
         return _ipad(r, t)
     if "MACBOOK" in t or re.search(r"\bMAC\b", t) or "MAC" in s:
