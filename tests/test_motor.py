@@ -331,3 +331,17 @@ def test_solo_se_frena_el_precio_muy_bajo(tmp_path):
     assert "13 es muy distinto" in reporte and "25 es muy distinto" not in reporte
     mayorista = (carpeta / "Lista mayorista 2026-12-22.txt").read_text(encoding="utf-8")
     assert "Cargador Apple 20W · U$ 35" in mayorista   # 20 + 15 de ganancia
+
+
+def test_coral_ipad_titulo_en_cursiva():
+    texto = (LISTAS / "whatsapp-22-12" / "coral_ipad_23-12.txt").read_text(encoding="utf-8")
+    c = cargar_lista(texto, 6, "2026-12-23", cargar_reglas())
+    precios = {(x.grupo, x.variante, x.color): x.publicado for x in c.costos}
+    assert len(precios) == 26
+    assert precios['iPad A16', "128GB", "Silver"] == 530 and precios['iPad A16', "128GB", "Blue"] == 510
+    assert precios["iPad Mini A20 Pro", "128GB", "Midnight"] == 835
+    assert precios['iPad Pro M5 11"', "256GB + Cellular", "Silver"] == 1540 and precios['iPad Pro M5 11"', "256GB", "Silver"] == 1240
+    # MH364LL/A está en el Air 11 de 256 y en el Air 13 de 128: ninguno de los dos azules entra
+    assert ('iPad Air M4 11"', "256GB", "Blue") not in precios and ('iPad Air M4 13"', "128GB", "Blue") not in precios
+    pendientes = [a.texto for a in c.avisos if a.bloquea]
+    assert len(pendientes) == 2 and all("MH364" in p for p in pendientes)
