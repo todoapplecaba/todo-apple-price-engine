@@ -48,6 +48,9 @@ def limpiar_linea(linea: str) -> str:
     s = s.replace(TACHADO, "")
     s = unicodedata.normalize("NFKC", s)
     s = html.unescape(s.replace("```", "")).replace("”", '"').replace("“", '"')
+    # Kondor (23/12): "Burgundy (x3 U$ 1.430 - x5 U$ 1.425)". Los precios por cantidad no se usan
+    # (Fiamma, 23/12) y entre paréntesis se leían como colores.
+    s = re.sub(r"\((?=[^)]*\bX\s?\d)(?=[^)]*(?:U\$|USD|\$))[^)]*\)", " ", s, flags=re.I)
     if re.fullmatch(r"[\W_]*(NUEVAS? REBAJAS|SUPER INGRESOS?|\+ ?CELL)[\W_]*", unicodedata.normalize("NFKC", s).upper()):
         return ""  # carteles de Kondor que no son secciones
     # Formato Di Electronics: el precio es un número solo en negrita ("X1 *20* / X10 *19*").
@@ -459,11 +462,64 @@ def _formato_belgrano(texto: str) -> str | None:
     return "\n".join(salida)
 
 
+RE_TITULO_CURSIVA = re.compile(r"^[^\w*]+_(.+?)_\W*$")  # "📱 _iPad Air 11” M4 (Wi-Fi)_"
+RE_CAPACIDAD_PRECIO = re.compile(r"^🔹\s*(\d+)\s?(GB|TB)(?:\s?GB)?\s*[-–]\s*US\$\s?([\d.]+)\s*$", re.I)
+RE_COLOR_CODIGO = re.compile(r"^[•\-–]\s*([^\d($]*?)\s*\(?([A-Z0-9]{4,6}LL/A)\)?\s*(?:[-–]?\s*US\$\s?([\d.]+))?\s*$", re.I)
+
+
+def _formato_titulo_cursiva(texto: str) -> str:
+    """Formato Coral (23/12): modelo en cursiva, "🔹 128 GB - US$785" y debajo un renglón por color con su código.
+
+    Reescribe solo esos bloques como "▪ producto – precio | colores". Un color con precio propio va aparte.
+    Si un código de Apple aparece en dos productos distintos, esos colores quedan pendientes (regla del 21/12)."""
+    lineas = [l.replace("\u2060", "").strip() for l in texto.splitlines()]
+    if not any(RE_CAPACIDAD_PRECIO.match(l) for l in lineas):
+        return texto
+    salida: list = []
+    titulo, fila = "", None
+    productos_por_codigo: dict[str, set[str]] = {}
+    for cruda, l in zip(texto.splitlines(), lineas):
+        t, cap = RE_TITULO_CURSIVA.match(l), RE_CAPACIDAD_PRECIO.match(l)
+        color = RE_COLOR_CODIGO.match(l) if fila else None
+        if t:
+            titulo, fila = t.group(1), None
+        elif cap and titulo:
+            fila = {"desc": f"{titulo} {cap.group(1)}{cap.group(2).upper()}", "precio": cap.group(3), "colores": []}
+            salida.append(fila)
+            continue
+        elif color:
+            codigo = color.group(2).upper()
+            fila["colores"].append((color.group(1).strip(), codigo, color.group(3) or fila["precio"]))
+            productos_por_codigo.setdefault(codigo, set()).add(fila["desc"])
+            continue
+        elif titulo and (not l or set(l) <= set("-–—_ ")):
+            pass  # una línea en blanco o un separador no corta el bloque
+        else:
+            titulo, fila = "", None
+        salida.append(cruda)
+    final = []
+    for f in salida:
+        if isinstance(f, str):
+            final.append(f)
+            continue
+        if not f["colores"]:
+            final.append(f"▪ {f['desc']} – USD {f['precio']}")
+        grupos: dict[tuple[str, str], list[str]] = {}
+        for nombre, codigo, precio in f["colores"]:
+            repetido = f" CODIGO REPETIDO {codigo[:-4]}" if len(productos_por_codigo[codigo]) > 1 else ""
+            grupos.setdefault((repetido, precio), []).append(nombre)
+        for (repetido, precio), nombres in grupos.items():
+            colores = " . ".join(n for n in nombres if n)
+            final.append(f"▪ {f['desc']}{repetido} – USD {precio}" + (f" | {colores}" if colores else ""))
+    return "\n".join(final)
+
+
 def leer_lista(texto: str) -> tuple[list[Renglon], list[str]]:
     """Devuelve (renglones con precio, líneas con producto que no se pudieron leer)."""
     # Varios mensajes pegados en una línea (formato Kondor): "... — Blue.  ```⌚ APPLE WATCH"
     texto = re.sub(r"```[.\s]*```\s*(?=[^\w\s*`])", "\n", texto)
     texto = re.sub(r"\.\s+```(?=[^\w\s*`])", "\n", texto)
+    texto = _formato_titulo_cursiva(texto)
     texto = _formato_belgrano(texto) or _formato_bloques(texto) or texto
     salida: list[Renglon] = []
     sin_leer: list[str] = []

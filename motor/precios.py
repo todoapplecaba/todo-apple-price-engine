@@ -114,10 +114,14 @@ def cargar_lista(texto: str, proveedor: int, fecha: str, reglas: dict, catalogo:
             avisos.append(Aviso(proveedor, a, r.original, False))
         exento = p.tipo in prov["excepciones"]
         descuento = 0 if exento else prov["descuento"]
-        cantidad = {n: v - descuento for n, v in r.por_cantidad.items()}
+        # Regla del 23/12 (Fiamma): los precios por cantidad (x3, x5, x10...) no se usan nunca; vale el de
+        # 1 unidad. Si un producto solo trae precio por cantidad, no se inventa el unitario: queda pendiente.
+        cantidad: dict = {}
         minimo = next((int(a.split()[1]) for a in r.atributos if a.startswith("MINIMO ")), 0)
         if minimo:
-            cantidad = {minimo: r.precio - descuento, **cantidad}
+            avisos.append(Aviso(proveedor, f"{p.grupo} {p.variante}: solo trae precio por {minimo} unidades y los "
+                                "precios por cantidad no se usan. Queda pendiente", r.original, True))
+            continue
         for color in colores or ["Todos"]:
             costos.append(Costo(p.clave, p.categoria, p.grupo, p.variante, p.tipo, color, proveedor,
                                 r.precio, descuento, r.precio - descuento, cantidad, fecha, r.original, minimo))

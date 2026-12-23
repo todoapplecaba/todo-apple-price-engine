@@ -140,7 +140,7 @@ def test_ip_ricky():
     assert leer_colores(iphones[4].colores)[0] == ["Black", "Glacier"]
     cargadores = leer_lista(_texto("2026-12-22_8-ip-ricky_04_cargadores.txt"))[0]
     assert len(cargadores) == 4 and cargadores[0].precio == 17 and cargadores[0].por_cantidad[100] == 13.5
-    assert any("desde 10" in a for a in normalizar(cargadores[0]).producto.avisos)
+    assert normalizar(cargadores[0]).producto  # "desde 10": queda pendiente en precios.py (23/12)
     macs = leer_lista(_texto("2026-12-22_8-ip-ricky_07_macbook.txt"))[0]
     air = normalizar(macs[5]).producto
     assert macs[5].precio == 1245 and air.variante == "16/512GB"
@@ -180,7 +180,7 @@ def test_gabriel():
     assert normalizar(por_precio[1120]).producto.nombre == "Mac Mini M6 16/512GB"  # formato de Juan
 
 
-def test_desde_10_unidades_va_solo_a_costo_por_cantidad():
+def test_desde_10_unidades_queda_pendiente_y_no_se_usa():
     from motor.precios import cargar_lista, comparar
     reglas = cargar_reglas()
     ricky = cargar_lista(_texto("2026-12-22_8-ip-ricky_04_cargadores.txt"), 8, "2026-12-22", reglas)
@@ -188,7 +188,8 @@ def test_desde_10_unidades_va_solo_a_costo_por_cantidad():
     filas, _ = comparar({8: ricky.costos, 7: di.costos}, reglas)
     c20 = next(f for f in filas if f.grupo == "Cargador Apple 20W")
     assert c20.mejor == 20 and c20.donde == [7]  # el 17 por 10 unidades no entra
-    assert c20.por_cantidad[10] == 17 and c20.por_cantidad[100] == 13.5
+    assert c20.por_cantidad == {}   # regla del 23/12: los precios por cantidad no se usan
+    assert any(a.bloquea and "solo trae precio por 10 unidades" in a.texto for a in ricky.avisos)
 
 
 def test_belgrano():
@@ -307,7 +308,7 @@ def test_mensajes_traidos_de_whatsapp_22_12():
     assert any(c.grupo == "Samsung S25 Ultra 512GB" and c.color == "Gray" for c in coral.costos)
     joy = cargar("coral_joystick.txt", 6)  # "$75 X1 / $73 X3 / $72 X5": 75 por unidad
     assert {(c.color, c.neto) for c in joy.costos} >= {("Blue", 75), ("Camo", 75)}
-    assert all(c.por_cantidad == {3: 73, 5: 72} for c in joy.costos)
+    assert all(c.por_cantidad == {} for c in joy.costos)   # el 73 x3 y el 72 x5 no se usan (23/12)
     cargador = cargar("ip_ricky_cargador.txt", 8)
     assert [(c.grupo, c.color, c.neto) for c in cargador.costos] == [("Cargador Apple 20W", "Todos", 13)]
     assert not cargar("kondor_seminuevos.txt", 3).costos
@@ -331,3 +332,37 @@ def test_solo_se_frena_el_precio_muy_bajo(tmp_path):
     assert "13 es muy distinto" in reporte and "25 es muy distinto" not in reporte
     mayorista = (carpeta / "Lista mayorista 2026-12-22.txt").read_text(encoding="utf-8")
     assert "Cargador Apple 20W · U$ 35" in mayorista   # 20 + 15 de ganancia
+
+
+def test_coral_ipad_titulo_en_cursiva():
+    texto = (LISTAS / "whatsapp-22-12" / "coral_ipad_23-12.txt").read_text(encoding="utf-8")
+    c = cargar_lista(texto, 6, "2026-12-23", cargar_reglas())
+    precios = {(x.grupo, x.variante, x.color): x.publicado for x in c.costos}
+    assert len(precios) == 26
+    assert precios['iPad A16', "128GB", "Silver"] == 530 and precios['iPad A16', "128GB", "Blue"] == 510
+    assert precios["iPad Mini A20 Pro", "128GB", "Midnight"] == 835
+    assert precios['iPad Pro M5 11"', "256GB + Cellular", "Silver"] == 1540 and precios['iPad Pro M5 11"', "256GB", "Silver"] == 1240
+    # MH364LL/A está en el Air 11 de 256 y en el Air 13 de 128: ninguno de los dos azules entra
+    assert ('iPad Air M4 11"', "256GB", "Blue") not in precios and ('iPad Air M4 13"', "128GB", "Blue") not in precios
+    pendientes = [a.texto for a in c.avisos if a.bloquea]
+    assert len(pendientes) == 2 and all("MH364" in p for p in pendientes)
+
+
+def test_mensajes_del_23_12_sin_precios_por_cantidad():
+    reglas = cargar_reglas()
+    carpeta = LISTAS / "whatsapp-23-12"
+
+    def cargar(nombre, prov):
+        return cargar_lista((carpeta / nombre).read_text(encoding="utf-8"), prov, "2026-12-23", reglas)
+
+    # Kondor: "Burgundy (x3 U$ 1.430 - x5 U$ 1.425 - x10 U$ 1.420)": vale 1435 (−20) y el paréntesis no son colores
+    kondor = cargar("kondor_por_cantidad.txt", 3)
+    assert {(c.grupo, c.variante, c.color, c.neto) for c in kondor.costos} == {
+        ("iPhone 18 Pro Max", "256GB", "Black", 1415), ("iPhone 18 Pro Max", "256GB", "Burgundy", 1415),
+        ("iPhone 18 Pro", "256GB", "Burgundy", 1305), ("iPhone 18 Pro", "512GB", "Burgundy", 1530)}
+    assert all(c.por_cantidad == {} for c in kondor.costos) and not kondor.avisos
+    # Coral: "Blue (activado)" no entra (igual que open box, hasta que Fiamma diga otra cosa)
+    coral = cargar("coral_activado.txt", 6)
+    assert {c.color for c in coral.costos} == {"Silver", "Orange"}
+    from motor.colores import leer_colores
+    assert leer_colores("Lavander-White") == (["Lavender", "White"], [])

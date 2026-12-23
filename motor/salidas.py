@@ -74,14 +74,13 @@ def planilla_costos(filas: list[Fila], nombres: dict[int, str], ruta: Path) -> N
     with ruta.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Categoría", "Producto", "Color"] + [f"{i}. {nombres[i]}" for i in ids]
-                   + ["Mejor costo", "Dónde comprar", "Mayorista", "Minorista", "Costo por cantidad"])
+                   + ["Mejor costo", "Dónde comprar", "Mayorista", "Minorista"])
         orden = {c[0]: i for i, c in enumerate(CATEGORIAS)}
         for fl in sorted(filas, key=lambda x: (orden.get(x.categoria, 99), _orden_grupo(x.categoria, x.grupo),
                                                 _num_capacidad(x.variante), x.variante, x.color)):
-            cant = " ".join(f"x{n}: {v}" for n, v in sorted(fl.por_cantidad.items()))
             w.writerow([fl.categoria, f"{fl.grupo} {fl.variante}".strip(), fl.color]
                        + [fl.costos.get(i, "") for i in ids]
-                       + [fl.mejor, " o ".join(nombres[i] for i in fl.donde), fl.mayorista, fl.minorista, cant])
+                       + [fl.mejor, " o ".join(nombres[i] for i in fl.donde), fl.mayorista, fl.minorista])
 
 
 def reporte(fecha: date, cargas_info: list[dict], avisos: list[Aviso], cambios: list[dict],
