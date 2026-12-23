@@ -188,7 +188,15 @@ def pdf_desde_html(html_ruta: Path, pdf_ruta: Path) -> bool:
         chrome = str(mac)
     if not chrome:
         return False
-    subprocess.run([chrome, "--headless", "--disable-gpu", "--no-sandbox", "--no-pdf-header-footer",
-                    f"--print-to-pdf={pdf_ruta}", html_ruta.resolve().as_uri()],
-                   check=True, capture_output=True, timeout=120)
-    return pdf_ruta.exists()
+    import tempfile
+    pdf_ruta.unlink(missing_ok=True)
+    # Perfil propio en cada llamada: así dos PDF al mismo tiempo no chocan.
+    with tempfile.TemporaryDirectory() as perfil:
+        try:
+            subprocess.run([chrome, "--headless", "--disable-gpu", "--no-sandbox", "--no-pdf-header-footer",
+                            f"--user-data-dir={perfil}", f"--print-to-pdf={pdf_ruta}", html_ruta.resolve().as_uri()],
+                           capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            pass
+    # Chrome a veces termina el PDF pero tarda en cerrarse y devuelve error: vale si el archivo está completo.
+    return pdf_ruta.exists() and pdf_ruta.read_bytes()[-1024:].rstrip().endswith(b"%%EOF")
