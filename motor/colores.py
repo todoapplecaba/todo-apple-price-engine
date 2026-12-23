@@ -83,6 +83,9 @@ def leer_colores(texto: str) -> tuple[list[str], list[str]]:
     else:
         partes = _partir_espacios(t)
     colores, avisos = [], []
+    # "Lavander-White" (IP Ricky, 23/12): dos colores conocidos unidos con guión
+    partes = [x for p in partes for x in (p.split("-") if "-" in p and _canonico(p)[1]
+              and all(not _canonico(y)[1] for y in p.split("-") if y.strip()) else [p])]
     for p in partes:
         if len(p.split()) > 1 and _canonico(p)[1]:
             subpartes = _partir_espacios(p)

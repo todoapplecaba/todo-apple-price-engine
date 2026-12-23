@@ -48,6 +48,9 @@ def limpiar_linea(linea: str) -> str:
     s = s.replace(TACHADO, "")
     s = unicodedata.normalize("NFKC", s)
     s = html.unescape(s.replace("```", "")).replace("”", '"').replace("“", '"')
+    # Kondor (23/12): "Burgundy (x3 U$ 1.430 - x5 U$ 1.425)". Los precios por cantidad no se usan
+    # (Fiamma, 23/12) y entre paréntesis se leían como colores.
+    s = re.sub(r"\((?=[^)]*\bX\s?\d)(?=[^)]*(?:U\$|USD|\$))[^)]*\)", " ", s, flags=re.I)
     if re.fullmatch(r"[\W_]*(NUEVAS? REBAJAS|SUPER INGRESOS?|\+ ?CELL)[\W_]*", unicodedata.normalize("NFKC", s).upper()):
         return ""  # carteles de Kondor que no son secciones
     # Formato Di Electronics: el precio es un número solo en negrita ("X1 *20* / X10 *19*").

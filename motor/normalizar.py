@@ -456,13 +456,13 @@ def _categoria_generica(t: str, seccion: str) -> str | None:
 
 
 # Usados, seminuevos y open box no entran (Fiamma, 22/12)
-RE_USADO = re.compile(r"USAD[OA]S?|OPEN\s?BOX|SEMI\s?-?\s?NUEV[OA]S?|REACONDICIONAD[OA]S?|\bLIKE\s?NEW\b|\bUSED\b")
+RE_USADO = re.compile(r"USAD[OA]S?|OPEN\s?BOX|SEMI\s?-?\s?NUEV[OA]S?|REACONDICIONAD[OA]S?|\bLIKE\s?NEW\b|\bUSED\b|\bACTIVAD[OA]S?\b")  # activados: 23/12
 
 
 def normalizar(r: Renglon) -> Resultado:
     t = _t(r)
     s = _sin_tildes(r.seccion.upper())
-    if RE_USADO.search(s) or RE_USADO.search(t):
+    if RE_USADO.search(s) or RE_USADO.search(t) or RE_USADO.search(_sin_tildes(r.colores.upper())):
         return Resultado(ignorado="usado u open box: no entra en las listas")
     estado = "nuevo"
     if "CPO" in t or "CPO" in s:
@@ -482,10 +482,7 @@ def normalizar(r: Renglon) -> Resultado:
     if minimo:
         res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != minimo],
                                  r.precio, r.colores, r.por_cantidad, r.original))
-        if res.producto:
-            # Un precio por 10 o más no es comparable con el precio por unidad: va solo a "costo por cantidad".
-            res.producto.avisos.append(f"se vende desde {minimo.split()[1]} unidades: va solo a costo por cantidad, no se compara")
-        return res
+        return res  # en precios.py queda pendiente: los precios por cantidad no se usan (Fiamma, 23/12)
     if "A PEDIDO" in t:
         res = normalizar(Renglon(r.seccion, r.descripcion, [a for a in r.atributos if a != "A PEDIDO"],
                                  r.precio, r.colores, r.por_cantidad, r.original))
