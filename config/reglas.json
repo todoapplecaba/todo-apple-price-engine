@@ -1,0 +1,26 @@
+{
+  "_fuente": "Proceso actual de listas de precios (Todo Apple CABA), 19/12/2026, más reglas confirmadas el 21 y 22/12",
+  "proveedores": [
+    {"id": 1, "nombre": "Belgrano Imp Mayorista", "descuento": 0, "excepciones": []},
+    {"id": 2, "nombre": "Yoni Ibáñez – BMe Mitre", "descuento": 10, "excepciones": ["cargador", "cable"]},
+    {"id": 3, "nombre": "Kondor", "descuento": 20, "excepciones": ["cargador", "cable", "pencil", "airtag", "magic_mouse"]},
+    {"id": 4, "nombre": "Gabriel – Urquiza", "descuento": 0, "excepciones": []},
+    {"id": 5, "nombre": "César Mieres – Blanco Encalada", "descuento": 0, "excepciones": []},
+    {"id": 6, "nombre": "Coral Quesada", "descuento": 0, "excepciones": []},
+    {"id": 7, "nombre": "Di Electronics", "descuento": 0, "excepciones": []},
+    {"id": 8, "nombre": "IP Ricky", "descuento": 0, "excepciones": []}
+  ],
+  "_tramos": "Cada tramo es [desde, ganancia]: se aplica la ganancia del tramo más alto cuyo 'desde' sea <= al mejor costo. En 350 y 1200 se usa la ganancia más alta.",
+  "margen_mayorista": [[0, 15], [200, 20], [350, 25], [700, 30], [1200, 35], [2000, 40]],
+  "margen_minorista": [[0, 25], [200, 30], [350, 45], [700, 65], [1200, 79], [2000, 99]],
+  "ganancia_fija_minorista": {
+    "cargador": 20,
+    "airtag": 25,
+    "pencil": 25,
+    "cable": 25,
+    "magic_mouse": 25,
+    "magic_keyboard": 25,
+    "joystick": 25
+  },
+  "diferencia_sospechosa": 0.2
+}
