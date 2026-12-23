@@ -469,6 +469,9 @@ def normalizar(r: Renglon) -> Resultado:
         estado = "cpo"
     elif "TESTER" in t or "TESTER" in s and "IPHONE" in s:
         estado = "tester"
+    repetido = re.search(r"CODIGO REPETIDO (\S+)", r.descripcion)
+    if repetido:
+        return Resultado(pendiente=f"el código {repetido.group(1)} aparece en productos distintos. Queda fuera hasta confirmar")
     if "IPAD" in t and re.search(r"\b5\s?(TA|TH)\s?GEN", t):
         return Resultado(ignorado="iPad 5ta generación: modelo viejo, no entra (Fiamma, 22/12)")
     if estado != "nuevo":
