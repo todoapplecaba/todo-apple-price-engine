@@ -52,7 +52,8 @@ def respaldar() -> bool:
         shutil.copytree(DATOS, RESPALDO / "datos", dirs_exist_ok=True)
         # Una aprobación que ya no vale en la Mac tampoco puede quedar valiendo en el respaldo
         for viejo in (RESPALDO / "datos" / "salidas").glob("*/aprobado.json"):
-            if not (DATOS / "salidas" / viejo.parent.name / "aprobado.json").exists():
+            dia = DATOS / "salidas" / viejo.parent.name
+            if dia.is_dir() and not (dia / "aprobado.json").exists():   # un día que falta en la Mac no se toca
                 viejo.replace(viejo.with_name("aprobado-anterior.json"))
         return True
     except OSError as e:

@@ -9,6 +9,8 @@ LISTAS = Path(__file__).parent / "listas"
 def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("USUARIOS", "juan:clave1;fiamma:clave2")
     monkeypatch.setenv("DATOS", str(tmp_path))
+    # Nunca el iCloud real de la Mac (y fuera de DATOS)
+    monkeypatch.setenv("RESPALDO", str(tmp_path.parent / (tmp_path.name + "-respaldo")))
     import web.app as m
     importlib.reload(m)
     m.app.config["TESTING"] = True
@@ -110,3 +112,21 @@ def test_respaldo_no_deja_valiendo_una_aprobacion_vieja(tmp_path, monkeypatch):
     assert w.respaldar()
     dia = icloud / "datos" / "salidas" / "2026-12-22"
     assert not (dia / "aprobado.json").exists() and (dia / "aprobado-anterior.json").exists()
+
+
+def test_respaldo_no_toca_un_dia_que_falta_en_la_mac(tmp_path, monkeypatch):
+    import web.app as w
+    icloud = tmp_path / "icloud"
+    (icloud / "datos" / "salidas" / "2026-12-20").mkdir(parents=True)
+    (icloud / "datos" / "salidas" / "2026-12-20" / "aprobado.json").write_text('{"por": "juan"}')
+    (tmp_path / "datos" / "salidas").mkdir(parents=True)
+    monkeypatch.setattr(w, "DATOS", tmp_path / "datos")
+    monkeypatch.setattr(w, "RESPALDO", icloud)
+    assert w.respaldar()
+    assert (icloud / "datos" / "salidas" / "2026-12-20" / "aprobado.json").exists()
+
+
+def test_las_pruebas_no_usan_el_respaldo_real(tmp_path, monkeypatch):
+    m = _app(tmp_path, monkeypatch)
+    import web.app as w
+    assert w.RESPALDO and tmp_path.name in str(w.RESPALDO) and not str(w.RESPALDO).startswith(str(tmp_path) + "/")
